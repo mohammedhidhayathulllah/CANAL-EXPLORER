@@ -857,6 +857,52 @@ function openSettingsModal() {
   });
 }
 
+function showEndScreen(isVictory, reason) {
+  state.running = false;
+  const title = isVictory ? "Voyage Complete!" : "Voyage Ended";
+  const objDistance = state.distance >= 300;
+  const objGate = state.gatesUnlocked >= 1;
+  const objResources = state.resourcesCollected >= 3;
+
+  openModal(title, (container) => {
+    container.innerHTML = `
+      <p>${reason}</p>
+      <div class="summary-stats">
+        <div><strong>Final Score:</strong> ${Math.floor(state.score)}</div>
+        <div><strong>Distance:</strong> ${Math.floor(state.distance)} m</div>
+        <div><strong>Resources:</strong> ${state.resourcesCollected}</div>
+        <div><strong>Gates Unlocked:</strong> ${state.gatesUnlocked}</div>
+      </div>
+      <div class="summary-objectives">
+        <p>${objDistance ? "✅" : "⬜"} Charted 300+ m of waterway</p>
+        <p>${objGate ? "✅" : "⬜"} Unlocked a Hidden Gate</p>
+        <p>${objResources ? "✅" : "⬜"} Collected 3+ Resources</p>
+      </div>
+    `;
+
+    const actions = document.createElement("div");
+    actions.style.display = "flex";
+    actions.style.gap = "0.6rem";
+    actions.style.marginTop = "0.5rem";
+
+    const replayBtn = document.createElement("button");
+    replayBtn.type = "button";
+    replayBtn.className = "btn btn--primary";
+    replayBtn.textContent = "Replay";
+    replayBtn.addEventListener("click", startGame);
+
+    const menuBtn = document.createElement("button");
+    menuBtn.type = "button";
+    menuBtn.className = "btn btn--secondary";
+    menuBtn.textContent = "Home";
+    menuBtn.addEventListener("click", showHome);
+
+    actions.appendChild(replayBtn);
+    actions.appendChild(menuBtn);
+    container.appendChild(actions);
+  });
+}
+
 function handleExit() {
   openModal("Docked at Harbor", (container) => {
     container.innerHTML = `<p>Your skiff is safely moored. You can close this tab or return to the home screen anytime.</p>`;
@@ -924,18 +970,14 @@ function update(dt, now) {
   state.distance += flow * 0.15;
   state.score += flow * 0.02; // Exploration points
 
+  if (state.distance >= 500) {
+    showEndScreen(true, `You successfully navigated ${lvl.name} and reached the harbor!`);
+    return;
+  }
+
   state.timeLeft = Math.max(0, state.timeLeft - dt);
   if (state.timeLeft <= 0) {
-    state.running = false;
-    openModal("Time's Up!", (container) => {
-      container.innerHTML = `<p>Voyage complete in ${lvl.name}. Distance: <strong>${Math.floor(state.distance)} m</strong>, Final Score: <strong>${Math.floor(state.score)}</strong>.</p>`;
-      const retryBtn = document.createElement("button");
-      retryBtn.type = "button";
-      retryBtn.className = "btn btn--primary";
-      retryBtn.textContent = "Sail Again";
-      retryBtn.addEventListener("click", startGame);
-      container.appendChild(retryBtn);
-    });
+    showEndScreen(state.gatesUnlocked >= 1, `Time expired in ${lvl.name}.`);
     return;
   }
 
@@ -989,16 +1031,7 @@ function update(dt, now) {
   const drain = (currentSpeed > 15 ? baseDrain : baseDrain * 0.45) * dt;
   state.fuel = Math.max(0, state.fuel - drain);
   if (state.fuel <= 0) {
-    state.running = false;
-    openModal("Out of Fuel", (container) => {
-      container.innerHTML = `<p>Your skiff ran out of fuel in ${lvl.name}. Distance: <strong>${Math.floor(state.distance)} m</strong>, Score: <strong>${state.score}</strong>.</p>`;
-      const retryBtn = document.createElement("button");
-      retryBtn.type = "button";
-      retryBtn.className = "btn btn--primary";
-      retryBtn.textContent = "Try Again";
-      retryBtn.addEventListener("click", startGame);
-      container.appendChild(retryBtn);
-    });
+    showEndScreen(false, `Your skiff ran out of fuel in ${lvl.name}.`);
     return;
   }
 
