@@ -46,6 +46,7 @@ const state = {
   },
   score: 0,
   distance: 0,
+  worldY: 0,
   scrollOffset: 0,
   lastTime: 0,
   keys: new Set(),
@@ -72,6 +73,30 @@ const state = {
 
 function currentLevel() {
   return LEVELS[state.selectedLevelIndex];
+}
+
+function getCanalBounds(yScreen) {
+  const wy = state.worldY - yScreen;
+  const meander = Math.sin(wy * 0.0022) * 85 + Math.cos(wy * 0.0011) * 45;
+  const narrowWave = Math.sin(wy * 0.0017);
+  const halfWidth = 225 + narrowWave * 65; // Varies between ~160px (narrow passage) and ~290px (wide)
+  const center = WORLD.width / 2 + meander;
+
+  const leftBank = Math.max(48, center - halfWidth);
+  const rightBank = Math.min(WORLD.width - 48, center + halfWidth);
+
+  // Branching island every ~1400px of worldY when canal is wide enough
+  const cycle = ((wy % 1400) + 1400) % 1400;
+  let island = null;
+  if (cycle > 450 && cycle < 950 && rightBank - leftBank > 260) {
+    const t = Math.sin(((cycle - 450) / 500) * Math.PI);
+    const islandHalf = 42 * t;
+    if (islandHalf > 8) {
+      island = { left: center - islandHalf, right: center + islandHalf };
+    }
+  }
+
+  return { leftBank, rightBank, island, center };
 }
 
 function seedEnvironment() {
@@ -143,8 +168,17 @@ function seedEnvironment() {
 }
 
 function spawnLantern(yPos = -30) {
-  const margin = WORLD.bankWidth + 44;
-  const x = margin + Math.random() * (WORLD.width - margin * 2);
+  const bounds = getCanalBounds(yPos);
+  let x = bounds.center;
+  if (bounds.island) {
+    const goLeft = Math.random() > 0.5;
+    x = goLeft
+      ? (bounds.leftBank + bounds.island.left) / 2
+      : (bounds.island.right + bounds.rightBank) / 2;
+  } else {
+    const span = Math.max(40, bounds.rightBank - bounds.leftBank - 64);
+    x = bounds.leftBank + 32 + Math.random() * span;
+  }
   state.lanterns.push({
     x,
     y: yPos,
@@ -155,6 +189,7 @@ function spawnLantern(yPos = -30) {
 function resetGame() {
   state.score = 0;
   state.distance = 0;
+  state.worldY = 0;
   state.scrollOffset = 0;
   state.paused = false;
   state.boat.x = WORLD.width / 2;
@@ -307,6 +342,7 @@ function update(dt, now) {
 
   const lvl = currentLevel();
   const flow = lvl.currentSpeed * dt;
+  state.worldY += flow;
   state.scrollOffset = (state.scrollOffset + flow) % 120;
   state.distance += flow * 0.15;
 
@@ -352,15 +388,31 @@ function update(dt, now) {
   const targetAngle = (state.boat.vx / maxSpeed) * 0.28;
   state.boat.angle += (targetAngle - state.boat.angle) * Math.min(1, dt * 10);
 
-  // Bank collision
-  const minX = WORLD.bankWidth + state.boat.radius;
-  const maxX = WORLD.width - WORLD.bankWidth - state.boat.radius;
+  // Curved bank & island collision
+  const bounds = getCanalBounds(state.boat.y);
+  const minX = bounds.leftBank + state.boat.radius;
+  const maxX = bounds.rightBank - state.boat.radius;
   if (state.boat.x < minX) {
     state.boat.x = minX;
-    state.boat.vx = Math.abs(state.boat.vx) * 0.4;
+    state.boat.vx = Math.abs(state.boat.vx) * 0.45;
   } else if (state.boat.x > maxX) {
     state.boat.x = maxX;
-    state.boat.vx = -Math.abs(state.boat.vx) * 0.4;
+    state.boat.vx = -Math.abs(state.boat.vx) * 0.45;
+  }
+
+  if (bounds.island) {
+    const iLeft = bounds.island.left - state.boat.radius;
+    const iRight = bounds.island.right + state.boat.radius;
+    if (state.boat.x > iLeft && state.boat.x < iRight) {
+      if (state.boat.x < bounds.center) {
+        state.boat.x = iLeft;
+        state.boat.vx = -Math.abs(state.boat.vx) * 0.45 - 40;
+      } else {
+        state.boat.x = iRight;
+        state.boat.vx = Math.abs(state.boat.vx) * 0.45 + 40;
+      }
+      state.boat.hitTimer = 0.25;
+    }
   }
   state.boat.y = Math.max(48, Math.min(WORLD.height - 44, state.boat.y));
 
@@ -548,13 +600,60 @@ function drawWaterfalls(now) {
 }
 
 function drawBanks() {
-  ctx.fillStyle = "#244732";
-  ctx.fillRect(0, 0, WORLD.bankWidth, WORLD.height);
-  ctx.fillRect(WORLD.width - WORLD.bankWidth, 0, WORLD.bankWidth, WORLD.height);
+  const step = 12;
 
-  ctx.fillStyle = "#5c5346";
-  ctx.fillRect(WORLD.bankWidth - 8, 0, 8, WORLD.height);
-  ctx.fillRect(WORLD.width - WORLD.bankWidth, 0, 8, WORLD.height);
+  // Left bank
+  ctx.beginPath();
+  ctx.moveTo(0, 0);
+  for (let y = 0; y <= WORLD.height; y += step) {
+    ctx.lineTo(getCanalBounds(y).leftBank, y);
+  }
+  ctx.lineTo(0, WORLD.height);
+  ctx.closePath();
+  ctx.fillStyle = "#244732";
+  ctx.fill();
+
+  // Right bank
+  ctx.beginPath();
+  ctx.moveTo(WORLD.width, 0);
+  for (let y = 0; y <= WORLD.height; y += step) {
+    ctx.lineTo(getCanalBounds(y).rightBank, y);
+  }
+  ctx.lineTo(WORLD.width, WORLD.height);
+  ctx.closePath();
+  ctx.fillStyle = "#244732";
+  ctx.fill();
+
+  // Shoreline mud/stone edges
+  ctx.strokeStyle = "#5c5346";
+  ctx.lineWidth = 8;
+  ctx.beginPath();
+  for (let y = 0; y <= WORLD.height; y += step) {
+    const x = getCanalBounds(y).leftBank;
+    if (y === 0) ctx.moveTo(x, y);
+    else ctx.lineTo(x, y);
+  }
+  ctx.stroke();
+
+  ctx.beginPath();
+  for (let y = 0; y <= WORLD.height; y += step) {
+    const x = getCanalBounds(y).rightBank;
+    if (y === 0) ctx.moveTo(x, y);
+    else ctx.lineTo(x, y);
+  }
+  ctx.stroke();
+
+  // Branching central islands
+  for (let y = 0; y <= WORLD.height; y += step) {
+    const b = getCanalBounds(y);
+    if (b.island) {
+      ctx.fillStyle = "#2d5a3c";
+      ctx.fillRect(b.island.left, y, b.island.right - b.island.left, step + 1);
+      ctx.fillStyle = "#5c5346";
+      ctx.fillRect(b.island.left - 3, y, 4, step + 1);
+      ctx.fillRect(b.island.right - 1, y, 4, step + 1);
+    }
+  }
 
   for (const rock of state.rocks) {
     ctx.beginPath();
