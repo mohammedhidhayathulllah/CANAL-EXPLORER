@@ -25,6 +25,7 @@ const pauseBtn = document.getElementById("pauseBtn");
 const resetBtn = document.getElementById("resetBtn");
 
 const LEVELS = [
+  { id: "beginner", name: "Beginner's Creek (Guided)", currentSpeed: 75, waterEdge: "#115e59", waterMid: "#2a9d8f", guided: true },
   { id: "emerald", name: "Emerald Waterway", currentSpeed: 95, waterEdge: "#0f4c5c", waterMid: "#1b6b78" },
   { id: "misty", name: "Misty Locks", currentSpeed: 130, waterEdge: "#16425b", waterMid: "#2f6690" },
   { id: "lantern", name: "Lantern Gorge", currentSpeed: 165, waterEdge: "#1b3a4b", waterMid: "#065a60" },
@@ -49,6 +50,7 @@ const state = {
   distance: 0,
   worldY: 0,
   keysHeld: 0,
+  tutorialStep: 0,
   scrollOffset: 0,
   lastTime: 0,
   keys: new Set(),
@@ -206,6 +208,7 @@ function resetGame() {
   state.distance = 0;
   state.worldY = 0;
   state.keysHeld = 0;
+  state.tutorialStep = currentLevel().guided ? 1 : 0;
   state.scrollOffset = 0;
   state.paused = false;
   state.boat.x = WORLD.width / 2;
@@ -256,6 +259,7 @@ function resetGame() {
         state.keysHeld -= 1;
         gate.unlocked = true;
         state.score += 50;
+        if (state.tutorialStep === 3) state.tutorialStep = 4;
       } else {
         state.boat.y = gate.y + 26;
         state.boat.vy = Math.max(80, Math.abs(state.boat.vy));
@@ -359,6 +363,7 @@ function openLevelsModal() {
         state.keysHeld -= 1;
         gate.unlocked = true;
         state.score += 50;
+        if (state.tutorialStep === 3) state.tutorialStep = 4;
       } else {
         state.boat.y = gate.y + 26;
         state.boat.vy = Math.max(80, Math.abs(state.boat.vy));
@@ -488,6 +493,7 @@ function update(dt, now) {
 
   if (currentSpeed > 15) {
     state.boat.oarPhase += dt * (4 + currentSpeed * 0.03);
+    if (state.tutorialStep === 1) state.tutorialStep = 2;
   }
 
   if (state.boat.hitTimer > 0) {
@@ -597,6 +603,7 @@ function update(dt, now) {
 
     if (Math.hypot(lantern.x - state.boat.x, lantern.y - state.boat.y) < 30) {
       state.score += 10;
+      if (state.tutorialStep === 2) state.tutorialStep = 3;
       for (let p = 0; p < 8; p += 1) {
         const a = (Math.PI * 2 * p) / 8;
         state.particles.push({
@@ -656,6 +663,7 @@ function update(dt, now) {
         state.keysHeld -= 1;
         gate.unlocked = true;
         state.score += 50;
+        if (state.tutorialStep === 3) state.tutorialStep = 4;
       } else {
         state.boat.y = gate.y + 26;
         state.boat.vy = Math.max(80, Math.abs(state.boat.vy));
@@ -987,6 +995,37 @@ function drawGates() {
   }
 }
 
+function drawTutorialBanner() {
+  if (!state.running || state.tutorialStep === 0) return;
+
+  const messages = {
+    1: "Step 1/3 — Navigation: Use WASD or Arrow Keys to steer your skiff.",
+    2: "Step 2/3 — Route Discovery: Follow the channel and collect a glowing lantern.",
+    3: "Step 3/3 — Hidden Gates: Collect a cyan Canal Key near the bank, then unlock the gate!",
+    4: "Training Complete! You're ready to chart deeper waterways.",
+  };
+
+  const text = messages[state.tutorialStep];
+  if (!text) return;
+
+  ctx.save();
+  ctx.fillStyle = "rgba(11, 25, 30, 0.82)";
+  ctx.strokeStyle = "rgba(42, 157, 143, 0.6)";
+  ctx.lineWidth = 1.5;
+  const boxW = 620;
+  const boxX = (WORLD.width - boxW) / 2;
+  ctx.beginPath();
+  ctx.roundRect(boxX, 16, boxW, 36, 10);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.fillStyle = "#f1f5f2";
+  ctx.font = "600 13px system-ui, sans-serif";
+  ctx.textAlign = "center";
+  ctx.fillText(text, WORLD.width / 2, 39);
+  ctx.restore();
+}
+
 function render(now) {
   drawWater(now);
   drawLilyPads();
@@ -1000,6 +1039,7 @@ function render(now) {
   drawParticles();
   drawBridges();
   drawMotes();
+  drawTutorialBanner();
 }
 
 function gameLoop(timestamp) {
