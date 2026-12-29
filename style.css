@@ -107,6 +107,16 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
+.metric__value.is-low {
+  color: #f87171;
+  animation: pulseLow 0.9s ease-in-out infinite;
+}
+
+@keyframes pulseLow {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.45; }
+}
+
 .hud__actions {
   display: flex;
   align-items: center;

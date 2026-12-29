@@ -190,9 +190,8 @@ function seedEnvironment() {
   state.flowTimer = 0;
   state.bridges = [{ y: -160, raised: false, openProgress: 0 }];
   state.fuelCrates = [];
-  if (currentLevel().hard) {
-    spawnFuelCrate(-120);
-  }
+  spawnFuelCrate(-120);
+  spawnFuelCrate(-360);
 }
 
 function spawnFuelCrate(yPos = -80) {
@@ -365,7 +364,8 @@ function updateHud() {
   scoreEl.textContent = String(state.score);
   distanceEl.textContent = `${Math.floor(state.distance)} m`;
   keysCountEl.textContent = String(state.keysHeld);
-  fuelEl.textContent = currentLevel().hard ? `${Math.ceil(state.fuel)}%` : "∞";
+  fuelEl.textContent = `${Math.ceil(state.fuel)}%`;
+  fuelEl.classList.toggle("is-low", state.fuel <= 25);
   levelLabelEl.textContent = currentLevel().name;
 }
 
@@ -638,23 +638,22 @@ function update(dt, now) {
     if (state.tutorialStep === 1) state.tutorialStep = 2;
   }
 
-  // Strict resource limit in Hard mode
-  if (lvl.hard) {
-    const drain = (currentSpeed > 15 ? 4.2 : 1.5) * dt;
-    state.fuel = Math.max(0, state.fuel - drain);
-    if (state.fuel <= 0) {
-      state.running = false;
-      openModal("Out of Fuel", (container) => {
-        container.innerHTML = `<p>Your skiff ran out of fuel in ${lvl.name}. Distance: <strong>${Math.floor(state.distance)} m</strong>, Score: <strong>${state.score}</strong>.</p>`;
-        const retryBtn = document.createElement("button");
-        retryBtn.type = "button";
-        retryBtn.className = "btn btn--primary";
-        retryBtn.textContent = "Try Again";
-        retryBtn.addEventListener("click", startGame);
-        container.appendChild(retryBtn);
-      });
-      return;
-    }
+  // Fuel consumption tracking across all levels
+  const baseDrain = lvl.hard ? 4.2 : 2.2;
+  const drain = (currentSpeed > 15 ? baseDrain : baseDrain * 0.45) * dt;
+  state.fuel = Math.max(0, state.fuel - drain);
+  if (state.fuel <= 0) {
+    state.running = false;
+    openModal("Out of Fuel", (container) => {
+      container.innerHTML = `<p>Your skiff ran out of fuel in ${lvl.name}. Distance: <strong>${Math.floor(state.distance)} m</strong>, Score: <strong>${state.score}</strong>.</p>`;
+      const retryBtn = document.createElement("button");
+      retryBtn.type = "button";
+      retryBtn.className = "btn btn--primary";
+      retryBtn.textContent = "Try Again";
+      retryBtn.addEventListener("click", startGame);
+      container.appendChild(retryBtn);
+    });
+    return;
   }
 
   if (state.boat.hitTimer > 0) {
@@ -1287,6 +1286,24 @@ function drawSwitchesAndFuel() {
   }
 }
 
+function drawLowFuelWarning() {
+  if (!state.running || state.fuel > 25) return;
+  ctx.save();
+  ctx.fillStyle = "rgba(127, 29, 29, 0.85)";
+  ctx.strokeStyle = "#f87171";
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.roundRect(WORLD.width / 2 - 150, WORLD.height - 48, 300, 30, 8);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.fillStyle = "#fef2f2";
+  ctx.font = "700 12px system-ui, sans-serif";
+  ctx.textAlign = "center";
+  ctx.fillText("LOW FUEL — Collect Supply Crates!", WORLD.width / 2, WORLD.height - 29);
+  ctx.restore();
+}
+
 function render(now) {
   drawWater(now);
   drawLilyPads();
@@ -1302,6 +1319,7 @@ function render(now) {
   drawBridges();
   drawMotes();
   drawTutorialBanner();
+  drawLowFuelWarning();
 }
 
 function gameLoop(timestamp) {
