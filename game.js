@@ -7,6 +7,7 @@ const scoreEl = document.getElementById("score");
 const distanceEl = document.getElementById("distance");
 const keysCountEl = document.getElementById("keysCount");
 const fuelEl = document.getElementById("fuel");
+const timerEl = document.getElementById("timer");
 const levelLabelEl = document.getElementById("levelLabel");
 
 const homeOverlay = document.getElementById("homeOverlay");
@@ -53,6 +54,7 @@ const state = {
   worldY: 0,
   keysHeld: 0,
   fuel: 100,
+  timeLeft: 90,
   tutorialStep: 0,
   scrollOffset: 0,
   lastTime: 0,
@@ -243,6 +245,7 @@ function resetGame() {
   state.worldY = 0;
   state.keysHeld = 0;
   state.fuel = 100;
+  state.timeLeft = currentLevel().hard ? 75 : 90;
   state.tutorialStep = currentLevel().guided ? 1 : 0;
   state.scrollOffset = 0;
   state.paused = false;
@@ -293,7 +296,8 @@ function resetGame() {
       if (state.keysHeld > 0) {
         state.keysHeld -= 1;
         gate.unlocked = true;
-        state.score += 50;
+        state.score += 50; // Hidden gate bonus
+        state.timeLeft = Math.min(120, state.timeLeft + 10);
         if (state.tutorialStep === 3) state.tutorialStep = 4;
       } else {
         state.boat.y = gate.y + 26;
@@ -357,6 +361,7 @@ function resetGame() {
     fc.y += flow * 0.9;
     if (Math.hypot(fc.x - state.boat.x, fc.y - state.boat.y) < 28) {
       state.fuel = Math.min(100, state.fuel + 25);
+      state.score += 15; // Resource bonus
       state.fuelCrates.splice(i, 1);
       spawnFuelCrate(-120);
       continue;
@@ -382,6 +387,7 @@ function resetGame() {
       state.boat.vy = 140;
       if (state.boat.hitTimer <= 0) {
         state.fuel = Math.max(0, state.fuel - 10);
+        state.score = Math.max(0, state.score - 10); // Collision penalty
         state.boat.hitTimer = 0.45;
       }
     }
@@ -434,11 +440,13 @@ function resetGame() {
 }
 
 function updateHud() {
-  scoreEl.textContent = String(state.score);
+  scoreEl.textContent = String(Math.floor(state.score));
   distanceEl.textContent = `${Math.floor(state.distance)} m`;
   keysCountEl.textContent = String(state.keysHeld);
   fuelEl.textContent = `${Math.ceil(state.fuel)}%`;
   fuelEl.classList.toggle("is-low", state.fuel <= 25);
+  timerEl.textContent = `${Math.ceil(state.timeLeft)}s`;
+  timerEl.classList.toggle("is-low", state.timeLeft <= 15);
   levelLabelEl.textContent = currentLevel().name;
 }
 
@@ -517,7 +525,8 @@ function openLevelsModal() {
       if (state.keysHeld > 0) {
         state.keysHeld -= 1;
         gate.unlocked = true;
-        state.score += 50;
+        state.score += 50; // Hidden gate bonus
+        state.timeLeft = Math.min(120, state.timeLeft + 10);
         if (state.tutorialStep === 3) state.tutorialStep = 4;
       } else {
         state.boat.y = gate.y + 26;
@@ -581,6 +590,7 @@ function openLevelsModal() {
     fc.y += flow * 0.9;
     if (Math.hypot(fc.x - state.boat.x, fc.y - state.boat.y) < 28) {
       state.fuel = Math.min(100, state.fuel + 25);
+      state.score += 15; // Resource bonus
       state.fuelCrates.splice(i, 1);
       spawnFuelCrate(-120);
       continue;
@@ -606,6 +616,7 @@ function openLevelsModal() {
       state.boat.vy = 140;
       if (state.boat.hitTimer <= 0) {
         state.fuel = Math.max(0, state.fuel - 10);
+        state.score = Math.max(0, state.score - 10); // Collision penalty
         state.boat.hitTimer = 0.45;
       }
     }
@@ -736,6 +747,22 @@ function update(dt, now) {
   state.worldY += flow;
   state.scrollOffset = (state.scrollOffset + flow) % 120;
   state.distance += flow * 0.15;
+  state.score += flow * 0.02; // Exploration points
+
+  state.timeLeft = Math.max(0, state.timeLeft - dt);
+  if (state.timeLeft <= 0) {
+    state.running = false;
+    openModal("Time's Up!", (container) => {
+      container.innerHTML = `<p>Voyage complete in ${lvl.name}. Distance: <strong>${Math.floor(state.distance)} m</strong>, Final Score: <strong>${Math.floor(state.score)}</strong>.</p>`;
+      const retryBtn = document.createElement("button");
+      retryBtn.type = "button";
+      retryBtn.className = "btn btn--primary";
+      retryBtn.textContent = "Sail Again";
+      retryBtn.addEventListener("click", startGame);
+      container.appendChild(retryBtn);
+    });
+    return;
+  }
 
   let dx = 0;
   let dy = 0;
@@ -905,6 +932,7 @@ function update(dt, now) {
 
     if (Math.hypot(lantern.x - state.boat.x, lantern.y - state.boat.y) < 30) {
       state.score += 10;
+      state.timeLeft = Math.min(120, state.timeLeft + 3);
       if (state.tutorialStep === 2) state.tutorialStep = 3;
       for (let p = 0; p < 8; p += 1) {
         const a = (Math.PI * 2 * p) / 8;
@@ -964,7 +992,8 @@ function update(dt, now) {
       if (state.keysHeld > 0) {
         state.keysHeld -= 1;
         gate.unlocked = true;
-        state.score += 50;
+        state.score += 50; // Hidden gate bonus
+        state.timeLeft = Math.min(120, state.timeLeft + 10);
         if (state.tutorialStep === 3) state.tutorialStep = 4;
       } else {
         state.boat.y = gate.y + 26;
@@ -1028,6 +1057,7 @@ function update(dt, now) {
     fc.y += flow * 0.9;
     if (Math.hypot(fc.x - state.boat.x, fc.y - state.boat.y) < 28) {
       state.fuel = Math.min(100, state.fuel + 25);
+      state.score += 15; // Resource bonus
       state.fuelCrates.splice(i, 1);
       spawnFuelCrate(-120);
       continue;
@@ -1053,6 +1083,7 @@ function update(dt, now) {
       state.boat.vy = 140;
       if (state.boat.hitTimer <= 0) {
         state.fuel = Math.max(0, state.fuel - 10);
+        state.score = Math.max(0, state.score - 10); // Collision penalty
         state.boat.hitTimer = 0.45;
       }
     }
