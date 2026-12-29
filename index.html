@@ -8,19 +8,51 @@
   <script src="game.js" defer></script>
 </head>
 <body>
-  <main class="game-container">
+  <main class="game-shell">
     <header class="hud">
-      <h1 class="hud__title">Canal Explorer</h1>
-      <div class="hud__stats">
-        <span id="score">Score: 0</span>
+      <div class="hud__brand">
+        <span class="hud__badge" aria-hidden="true">⚓</span>
+        <div>
+          <h1 class="hud__title">Canal Explorer</h1>
+          <p class="hud__subtitle">Emerald Waterway</p>
+        </div>
+      </div>
+
+      <div class="hud__metrics">
+        <div class="metric">
+          <span class="metric__label">Distance</span>
+          <span id="distance" class="metric__value">0 m</span>
+        </div>
+        <div class="metric">
+          <span class="metric__label">Score</span>
+          <span id="score" class="metric__value">0</span>
+        </div>
+      </div>
+
+      <div class="hud__actions">
+        <button id="pauseBtn" class="btn btn--secondary" type="button">Pause</button>
+        <button id="resetBtn" class="btn btn--ghost" type="button">Reset</button>
       </div>
     </header>
 
-    <canvas id="gameCanvas" width="800" height="600" aria-label="Canal Explorer Game Canvas"></canvas>
+    <section class="viewport">
+      <canvas id="gameCanvas" width="900" height="600" aria-label="Canal Explorer Game Canvas"></canvas>
 
-    <footer class="controls-hint">
-      Use <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or Arrow Keys to navigate
-    </footer>
+      <div id="overlay" class="overlay">
+        <div class="overlay__card">
+          <span class="overlay__eyebrow">Water Adventure</span>
+          <h2 class="overlay__title">Chart the Old Canal</h2>
+          <p class="overlay__desc">
+            Steer your wooden skiff through calm emerald waters, glide past mossy banks, and collect floating lanterns.
+          </p>
+          <button id="startBtn" class="btn btn--primary" type="button">Set Sail</button>
+          <div class="overlay__controls">
+            <span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or Arrow Keys to steer</span>
+            <span><kbd>Space</kbd> to pause</span>
+          </div>
+        </div>
+      </div>
+    </section>
   </main>
 </body>
 </html>
