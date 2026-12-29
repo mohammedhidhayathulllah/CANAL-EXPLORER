@@ -83,6 +83,9 @@ const state = {
   flowMultiplier: 1,
   flowTimer: 0,
   fuelCrates: [],
+  logs: [],
+  whirlpools: [],
+  blockades: [],
 };
 
 function currentLevel() {
@@ -192,6 +195,14 @@ function seedEnvironment() {
   state.fuelCrates = [];
   spawnFuelCrate(-120);
   spawnFuelCrate(-360);
+
+  state.logs = [
+    { x: WORLD.width / 2 - 40, y: -100, vx: 45, width: 54, height: 14 },
+    { x: WORLD.width / 2 + 60, y: -380, vx: -50, width: 60, height: 14 },
+  ];
+
+  state.whirlpools = [{ x: WORLD.width / 2 + 55, y: -240, radius: 34, phase: 0 }];
+  state.blockades = [{ x: WORLD.width / 2 - 75, y: -460, width: 80, height: 18 }];
 }
 
 function spawnFuelCrate(yPos = -80) {
@@ -356,6 +367,68 @@ function resetGame() {
     }
   }
 
+  // Moving obstacles (drifting logs)
+  for (const log of state.logs) {
+    log.y += flow * 0.85;
+    log.x += log.vx * dt;
+    const b = getCanalBounds(log.y);
+    if (log.x - log.width / 2 < b.leftBank + 8 || log.x + log.width / 2 > b.rightBank - 8) {
+      log.vx *= -1;
+    }
+    if (
+      Math.abs(state.boat.x - log.x) < log.width / 2 + state.boat.radius * 0.7 &&
+      Math.abs(state.boat.y - log.y) < log.height / 2 + state.boat.radius * 0.7
+    ) {
+      state.boat.vy = 140;
+      if (state.boat.hitTimer <= 0) {
+        state.fuel = Math.max(0, state.fuel - 10);
+        state.boat.hitTimer = 0.45;
+      }
+    }
+    if (log.y > WORLD.height + 40) {
+      log.y = -80;
+    }
+  }
+
+  // Blocked routes (debris blockades)
+  for (const blk of state.blockades) {
+    blk.y += flow;
+    if (
+      Math.abs(state.boat.x - blk.x) < blk.width / 2 + state.boat.radius * 0.75 &&
+      Math.abs(state.boat.y - blk.y) < blk.height / 2 + state.boat.radius * 0.75
+    ) {
+      state.boat.y = blk.y + blk.height / 2 + state.boat.radius;
+      state.boat.vy = 120;
+      state.boat.hitTimer = 0.25;
+    }
+    if (blk.y > WORLD.height + 40) {
+      blk.y = -520;
+      const b = getCanalBounds(blk.y);
+      blk.x = b.leftBank + 60 + Math.random() * Math.max(40, b.rightBank - b.leftBank - 120);
+    }
+  }
+
+  // Dangerous water zones (whirlpools)
+  for (const wp of state.whirlpools) {
+    wp.y += flow * 0.9;
+    wp.phase += dt * 4;
+    const dxWp = wp.x - state.boat.x;
+    const dyWp = wp.y - state.boat.y;
+    const dist = Math.hypot(dxWp, dyWp);
+    if (dist < wp.radius + state.boat.radius) {
+      const pull = 75 * dt;
+      state.boat.vx += (dxWp / (dist || 1)) * pull;
+      state.boat.vy += (dyWp / (dist || 1)) * pull;
+      state.fuel = Math.max(0, state.fuel - 18 * dt);
+      state.boat.hitTimer = 0.15;
+    }
+    if (wp.y > WORLD.height + 60) {
+      wp.y = -440;
+      const b = getCanalBounds(wp.y);
+      wp.x = b.leftBank + 50 + Math.random() * Math.max(40, b.rightBank - b.leftBank - 100);
+    }
+  }
+
   updateHud();
   pauseBtn.textContent = "Pause";
 }
@@ -515,6 +588,68 @@ function openLevelsModal() {
     if (fc.y > WORLD.height + 40) {
       state.fuelCrates.splice(i, 1);
       spawnFuelCrate(-120);
+    }
+  }
+
+  // Moving obstacles (drifting logs)
+  for (const log of state.logs) {
+    log.y += flow * 0.85;
+    log.x += log.vx * dt;
+    const b = getCanalBounds(log.y);
+    if (log.x - log.width / 2 < b.leftBank + 8 || log.x + log.width / 2 > b.rightBank - 8) {
+      log.vx *= -1;
+    }
+    if (
+      Math.abs(state.boat.x - log.x) < log.width / 2 + state.boat.radius * 0.7 &&
+      Math.abs(state.boat.y - log.y) < log.height / 2 + state.boat.radius * 0.7
+    ) {
+      state.boat.vy = 140;
+      if (state.boat.hitTimer <= 0) {
+        state.fuel = Math.max(0, state.fuel - 10);
+        state.boat.hitTimer = 0.45;
+      }
+    }
+    if (log.y > WORLD.height + 40) {
+      log.y = -80;
+    }
+  }
+
+  // Blocked routes (debris blockades)
+  for (const blk of state.blockades) {
+    blk.y += flow;
+    if (
+      Math.abs(state.boat.x - blk.x) < blk.width / 2 + state.boat.radius * 0.75 &&
+      Math.abs(state.boat.y - blk.y) < blk.height / 2 + state.boat.radius * 0.75
+    ) {
+      state.boat.y = blk.y + blk.height / 2 + state.boat.radius;
+      state.boat.vy = 120;
+      state.boat.hitTimer = 0.25;
+    }
+    if (blk.y > WORLD.height + 40) {
+      blk.y = -520;
+      const b = getCanalBounds(blk.y);
+      blk.x = b.leftBank + 60 + Math.random() * Math.max(40, b.rightBank - b.leftBank - 120);
+    }
+  }
+
+  // Dangerous water zones (whirlpools)
+  for (const wp of state.whirlpools) {
+    wp.y += flow * 0.9;
+    wp.phase += dt * 4;
+    const dxWp = wp.x - state.boat.x;
+    const dyWp = wp.y - state.boat.y;
+    const dist = Math.hypot(dxWp, dyWp);
+    if (dist < wp.radius + state.boat.radius) {
+      const pull = 75 * dt;
+      state.boat.vx += (dxWp / (dist || 1)) * pull;
+      state.boat.vy += (dyWp / (dist || 1)) * pull;
+      state.fuel = Math.max(0, state.fuel - 18 * dt);
+      state.boat.hitTimer = 0.15;
+    }
+    if (wp.y > WORLD.height + 60) {
+      wp.y = -440;
+      const b = getCanalBounds(wp.y);
+      wp.x = b.leftBank + 50 + Math.random() * Math.max(40, b.rightBank - b.leftBank - 100);
     }
   }
 
@@ -900,6 +1035,68 @@ function update(dt, now) {
     if (fc.y > WORLD.height + 40) {
       state.fuelCrates.splice(i, 1);
       spawnFuelCrate(-120);
+    }
+  }
+
+  // Moving obstacles (drifting logs)
+  for (const log of state.logs) {
+    log.y += flow * 0.85;
+    log.x += log.vx * dt;
+    const b = getCanalBounds(log.y);
+    if (log.x - log.width / 2 < b.leftBank + 8 || log.x + log.width / 2 > b.rightBank - 8) {
+      log.vx *= -1;
+    }
+    if (
+      Math.abs(state.boat.x - log.x) < log.width / 2 + state.boat.radius * 0.7 &&
+      Math.abs(state.boat.y - log.y) < log.height / 2 + state.boat.radius * 0.7
+    ) {
+      state.boat.vy = 140;
+      if (state.boat.hitTimer <= 0) {
+        state.fuel = Math.max(0, state.fuel - 10);
+        state.boat.hitTimer = 0.45;
+      }
+    }
+    if (log.y > WORLD.height + 40) {
+      log.y = -80;
+    }
+  }
+
+  // Blocked routes (debris blockades)
+  for (const blk of state.blockades) {
+    blk.y += flow;
+    if (
+      Math.abs(state.boat.x - blk.x) < blk.width / 2 + state.boat.radius * 0.75 &&
+      Math.abs(state.boat.y - blk.y) < blk.height / 2 + state.boat.radius * 0.75
+    ) {
+      state.boat.y = blk.y + blk.height / 2 + state.boat.radius;
+      state.boat.vy = 120;
+      state.boat.hitTimer = 0.25;
+    }
+    if (blk.y > WORLD.height + 40) {
+      blk.y = -520;
+      const b = getCanalBounds(blk.y);
+      blk.x = b.leftBank + 60 + Math.random() * Math.max(40, b.rightBank - b.leftBank - 120);
+    }
+  }
+
+  // Dangerous water zones (whirlpools)
+  for (const wp of state.whirlpools) {
+    wp.y += flow * 0.9;
+    wp.phase += dt * 4;
+    const dxWp = wp.x - state.boat.x;
+    const dyWp = wp.y - state.boat.y;
+    const dist = Math.hypot(dxWp, dyWp);
+    if (dist < wp.radius + state.boat.radius) {
+      const pull = 75 * dt;
+      state.boat.vx += (dxWp / (dist || 1)) * pull;
+      state.boat.vy += (dyWp / (dist || 1)) * pull;
+      state.fuel = Math.max(0, state.fuel - 18 * dt);
+      state.boat.hitTimer = 0.15;
+    }
+    if (wp.y > WORLD.height + 60) {
+      wp.y = -440;
+      const b = getCanalBounds(wp.y);
+      wp.x = b.leftBank + 50 + Math.random() * Math.max(40, b.rightBank - b.leftBank - 100);
     }
   }
 
@@ -1304,10 +1501,45 @@ function drawLowFuelWarning() {
   ctx.restore();
 }
 
+function drawHazards() {
+  for (const wp of state.whirlpools) {
+    ctx.save();
+    ctx.translate(wp.x, wp.y);
+    ctx.rotate(wp.phase);
+    ctx.strokeStyle = "rgba(186, 230, 253, 0.45)";
+    ctx.lineWidth = 2;
+    for (let r = 10; r <= wp.radius; r += 8) {
+      ctx.beginPath();
+      ctx.arc(0, 0, r, 0, Math.PI * 1.4);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  for (const blk of state.blockades) {
+    ctx.fillStyle = "#5c4033";
+    ctx.fillRect(blk.x - blk.width / 2, blk.y - blk.height / 2, blk.width, blk.height);
+    ctx.strokeStyle = "#3e2723";
+    ctx.lineWidth = 2;
+    ctx.strokeRect(blk.x - blk.width / 2, blk.y - blk.height / 2, blk.width, blk.height);
+  }
+
+  for (const log of state.logs) {
+    ctx.fillStyle = "#7c5836";
+    ctx.beginPath();
+    ctx.roundRect(log.x - log.width / 2, log.y - log.height / 2, log.width, log.height, 6);
+    ctx.fill();
+    ctx.strokeStyle = "#4a3323";
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+  }
+}
+
 function render(now) {
   drawWater(now);
   drawLilyPads();
   drawRipples();
+  drawHazards();
   drawLanterns();
   drawGateKeys();
   drawSwitchesAndFuel();
