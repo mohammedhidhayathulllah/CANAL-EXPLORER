@@ -186,6 +186,8 @@ body {
   height: auto;
   aspect-ratio: 3 / 2;
   background-color: #134e5e;
+  touch-action: none;
+  cursor: crosshair;
 }
 
 .overlay {

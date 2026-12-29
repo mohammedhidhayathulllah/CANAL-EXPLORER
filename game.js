@@ -63,6 +63,11 @@ const state = {
   scrollOffset: 0,
   lastTime: 0,
   keys: new Set(),
+  pointer: {
+    active: false,
+    x: WORLD.width / 2,
+    y: WORLD.height * 0.72,
+  },
   boat: {
     x: WORLD.width / 2,
     y: WORLD.height * 0.72,
@@ -747,6 +752,27 @@ function handleKeyUp(event) {
   state.keys.delete(event.key.toLowerCase());
 }
 
+function updatePointerPosition(clientX, clientY) {
+  const rect = canvas.getBoundingClientRect();
+  state.pointer.x = ((clientX - rect.left) / rect.width) * WORLD.width;
+  state.pointer.y = ((clientY - rect.top) / rect.height) * WORLD.height;
+}
+
+function handlePointerDown(event) {
+  if (!state.running || state.paused) return;
+  state.pointer.active = true;
+  updatePointerPosition(event.clientX, event.clientY);
+}
+
+function handlePointerMove(event) {
+  if (!state.pointer.active) return;
+  updatePointerPosition(event.clientX, event.clientY);
+}
+
+function handlePointerUp() {
+  state.pointer.active = false;
+}
+
 function update(dt, now) {
   if (!state.running || state.paused) return;
 
@@ -787,6 +813,14 @@ function update(dt, now) {
     const inv = 1 / Math.SQRT2;
     dx *= inv;
     dy *= inv;
+  } else if (dx === 0 && dy === 0 && state.pointer.active) {
+    const pdx = state.pointer.x - state.boat.x;
+    const pdy = state.pointer.y - state.boat.y;
+    const dist = Math.hypot(pdx, pdy);
+    if (dist > 10) {
+      dx = pdx / dist;
+      dy = pdy / dist;
+    }
   }
 
   const maxSpeed = state.settings.highSpeed ? WORLD.boatSpeed * 1.3 : WORLD.boatSpeed;
@@ -1663,6 +1697,11 @@ function init() {
   resetGame();
   window.addEventListener("keydown", handleKeyDown);
   window.addEventListener("keyup", handleKeyUp);
+
+  canvas.addEventListener("pointerdown", handlePointerDown);
+  window.addEventListener("pointermove", handlePointerMove);
+  window.addEventListener("pointerup", handlePointerUp);
+  window.addEventListener("pointercancel", handlePointerUp);
 
   playBtn.addEventListener("click", startGame);
   levelsBtn.addEventListener("click", openLevelsModal);
