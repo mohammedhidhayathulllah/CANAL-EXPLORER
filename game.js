@@ -52,8 +52,14 @@ const state = {
   boat: {
     x: WORLD.width / 2,
     y: WORLD.height * 0.72,
+    vx: 0,
+    vy: 0,
     angle: 0,
+    radius: 18,
+    oarPhase: 0,
+    hitTimer: 0,
   },
+  particles: [],
   ripples: [],
   lanterns: [],
   reeds: [],
@@ -153,9 +159,22 @@ function resetGame() {
   state.paused = false;
   state.boat.x = WORLD.width / 2;
   state.boat.y = WORLD.height * 0.72;
+  state.boat.vx = 0;
+  state.boat.vy = 0;
   state.boat.angle = 0;
+  state.boat.oarPhase = 0;
+  state.boat.hitTimer = 0;
   state.ripples = [];
+  state.particles = [];
   seedEnvironment();
+  for (let i = state.particles.length - 1; i >= 0; i -= 1) {
+    const p = state.particles[i];
+    p.x += p.vx * dt;
+    p.y += p.vy * dt;
+    p.alpha -= dt * 2.2;
+    if (p.alpha <= 0) state.particles.splice(i, 1);
+  }
+
   updateHud();
   pauseBtn.textContent = "Pause";
 }
@@ -204,7 +223,15 @@ function openLevelsModal() {
       `;
       btn.addEventListener("click", () => {
         state.selectedLevelIndex = idx;
-        updateHud();
+        for (let i = state.particles.length - 1; i >= 0; i -= 1) {
+    const p = state.particles[i];
+    p.x += p.vx * dt;
+    p.y += p.vy * dt;
+    p.alpha -= dt * 2.2;
+    if (p.alpha <= 0) state.particles.splice(i, 1);
+  }
+
+  updateHud();
         closeModal();
       });
       container.appendChild(btn);
@@ -296,17 +323,61 @@ function update(dt, now) {
     dy *= inv;
   }
 
-  const speed = state.settings.highSpeed ? WORLD.boatSpeed * 1.3 : WORLD.boatSpeed;
-  state.boat.x += dx * speed * dt;
-  state.boat.y += dy * speed * dt;
+  const maxSpeed = state.settings.highSpeed ? WORLD.boatSpeed * 1.3 : WORLD.boatSpeed;
+  const accel = 950;
+  const drag = 4.2;
 
-  const targetAngle = dx * 0.22;
+  state.boat.vx += dx * accel * dt;
+  state.boat.vy += dy * accel * dt;
+  state.boat.vx -= state.boat.vx * drag * dt;
+  state.boat.vy -= state.boat.vy * drag * dt;
+
+  const currentSpeed = Math.hypot(state.boat.vx, state.boat.vy);
+  if (currentSpeed > maxSpeed) {
+    state.boat.vx = (state.boat.vx / currentSpeed) * maxSpeed;
+    state.boat.vy = (state.boat.vy / currentSpeed) * maxSpeed;
+  }
+
+  state.boat.x += state.boat.vx * dt;
+  state.boat.y += state.boat.vy * dt;
+
+  if (currentSpeed > 15) {
+    state.boat.oarPhase += dt * (4 + currentSpeed * 0.03);
+  }
+
+  if (state.boat.hitTimer > 0) {
+    state.boat.hitTimer = Math.max(0, state.boat.hitTimer - dt);
+  }
+
+  const targetAngle = (state.boat.vx / maxSpeed) * 0.28;
   state.boat.angle += (targetAngle - state.boat.angle) * Math.min(1, dt * 10);
 
-  const minX = WORLD.bankWidth + 24;
-  const maxX = WORLD.width - WORLD.bankWidth - 24;
-  state.boat.x = Math.max(minX, Math.min(maxX, state.boat.x));
+  // Bank collision
+  const minX = WORLD.bankWidth + state.boat.radius;
+  const maxX = WORLD.width - WORLD.bankWidth - state.boat.radius;
+  if (state.boat.x < minX) {
+    state.boat.x = minX;
+    state.boat.vx = Math.abs(state.boat.vx) * 0.4;
+  } else if (state.boat.x > maxX) {
+    state.boat.x = maxX;
+    state.boat.vx = -Math.abs(state.boat.vx) * 0.4;
+  }
   state.boat.y = Math.max(48, Math.min(WORLD.height - 44, state.boat.y));
+
+  // Rock collision
+  for (const rock of state.rocks) {
+    const rx = rock.rx + state.boat.radius * 0.7;
+    const ry = rock.ry + state.boat.radius * 0.7;
+    const dxRock = state.boat.x - rock.x;
+    const dyRock = state.boat.y - rock.y;
+    const normDist = (dxRock * dxRock) / (rx * rx) + (dyRock * dyRock) / (ry * ry);
+    if (normDist < 1) {
+      const len = Math.hypot(dxRock, dyRock) || 1;
+      state.boat.vx = (dxRock / len) * 180;
+      state.boat.vy = (dyRock / len) * 180;
+      state.boat.hitTimer = 0.35;
+    }
+  }
 
   if (state.settings.ripples && Math.random() < 0.35) {
     state.ripples.push({
@@ -365,6 +436,16 @@ function update(dt, now) {
 
     if (Math.hypot(lantern.x - state.boat.x, lantern.y - state.boat.y) < 30) {
       state.score += 10;
+      for (let p = 0; p < 8; p += 1) {
+        const a = (Math.PI * 2 * p) / 8;
+        state.particles.push({
+          x: lantern.x,
+          y: lantern.y,
+          vx: Math.cos(a) * 65,
+          vy: Math.sin(a) * 65,
+          alpha: 1,
+        });
+      }
       state.lanterns.splice(i, 1);
       spawnLantern(-25);
       continue;
@@ -374,6 +455,14 @@ function update(dt, now) {
       state.lanterns.splice(i, 1);
       spawnLantern(-25);
     }
+  }
+
+  for (let i = state.particles.length - 1; i >= 0; i -= 1) {
+    const p = state.particles[i];
+    p.x += p.vx * dt;
+    p.y += p.vy * dt;
+    p.alpha -= dt * 2.2;
+    if (p.alpha <= 0) state.particles.splice(i, 1);
   }
 
   updateHud();
@@ -529,19 +618,46 @@ function drawLanterns() {
   }
 }
 
-function drawBoat() {
-  const { x, y, angle } = state.boat;
+function drawBoat(now) {
+  const { x, y, angle, oarPhase, hitTimer } = state.boat;
+  const bob = Math.sin(now * 0.004) * 1.5;
+  const oarSweep = Math.sin(oarPhase) * 0.45;
+
   ctx.save();
-  ctx.translate(x, y);
+  ctx.translate(x, y + bob);
   ctx.rotate(angle);
 
+  // Animated oars
+  ctx.strokeStyle = "#d4a373";
+  ctx.lineWidth = 3;
+  ctx.lineCap = "round";
+
+  ctx.save();
+  ctx.translate(-11, 2);
+  ctx.rotate(-0.4 + oarSweep);
+  ctx.beginPath();
+  ctx.moveTo(0, 0);
+  ctx.lineTo(-14, 10);
+  ctx.stroke();
+  ctx.restore();
+
+  ctx.save();
+  ctx.translate(11, 2);
+  ctx.rotate(0.4 - oarSweep);
+  ctx.beginPath();
+  ctx.moveTo(0, 0);
+  ctx.lineTo(14, 10);
+  ctx.stroke();
+  ctx.restore();
+
+  // Hull
   ctx.beginPath();
   ctx.moveTo(0, -24);
   ctx.quadraticCurveTo(15, -6, 12, 20);
   ctx.lineTo(-12, 20);
   ctx.quadraticCurveTo(-15, -6, 0, -24);
   ctx.closePath();
-  ctx.fillStyle = "#8d5b32";
+  ctx.fillStyle = hitTimer > 0 ? "#e76f51" : "#8d5b32";
   ctx.fill();
   ctx.lineWidth = 2;
   ctx.strokeStyle = "#e9c46a";
@@ -556,6 +672,15 @@ function drawBoat() {
   ctx.fill();
 
   ctx.restore();
+}
+
+function drawParticles() {
+  for (const p of state.particles) {
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, 3, 0, Math.PI * 2);
+    ctx.fillStyle = `rgba(253, 224, 71, ${p.alpha})`;
+    ctx.fill();
+  }
 }
 
 function drawMotes() {
@@ -574,7 +699,8 @@ function render(now) {
   drawLanterns();
   drawBanks();
   drawWaterfalls(now);
-  drawBoat();
+  drawBoat(now);
+  drawParticles();
   drawBridges();
   drawMotes();
 }
