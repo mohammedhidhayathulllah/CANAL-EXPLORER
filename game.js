@@ -8,6 +8,8 @@ const distanceEl = document.getElementById("distance");
 const keysCountEl = document.getElementById("keysCount");
 const fuelEl = document.getElementById("fuel");
 const timerEl = document.getElementById("timer");
+const gateProgressEl = document.getElementById("gateProgress");
+const resourcesCountEl = document.getElementById("resourcesCount");
 const levelLabelEl = document.getElementById("levelLabel");
 
 const homeOverlay = document.getElementById("homeOverlay");
@@ -53,6 +55,8 @@ const state = {
   distance: 0,
   worldY: 0,
   keysHeld: 0,
+  resourcesCollected: 0,
+  gatesUnlocked: 0,
   fuel: 100,
   timeLeft: 90,
   tutorialStep: 0,
@@ -244,6 +248,8 @@ function resetGame() {
   state.distance = 0;
   state.worldY = 0;
   state.keysHeld = 0;
+  state.resourcesCollected = 0;
+  state.gatesUnlocked = 0;
   state.fuel = 100;
   state.timeLeft = currentLevel().hard ? 75 : 90;
   state.tutorialStep = currentLevel().guided ? 1 : 0;
@@ -296,6 +302,7 @@ function resetGame() {
       if (state.keysHeld > 0) {
         state.keysHeld -= 1;
         gate.unlocked = true;
+        state.gatesUnlocked += 1;
         state.score += 50; // Hidden gate bonus
         state.timeLeft = Math.min(120, state.timeLeft + 10);
         if (state.tutorialStep === 3) state.tutorialStep = 4;
@@ -361,6 +368,7 @@ function resetGame() {
     fc.y += flow * 0.9;
     if (Math.hypot(fc.x - state.boat.x, fc.y - state.boat.y) < 28) {
       state.fuel = Math.min(100, state.fuel + 25);
+      state.resourcesCollected += 1;
       state.score += 15; // Resource bonus
       state.fuelCrates.splice(i, 1);
       spawnFuelCrate(-120);
@@ -443,6 +451,8 @@ function updateHud() {
   scoreEl.textContent = String(Math.floor(state.score));
   distanceEl.textContent = `${Math.floor(state.distance)} m`;
   keysCountEl.textContent = String(state.keysHeld);
+  resourcesCountEl.textContent = String(state.resourcesCollected);
+  gateProgressEl.textContent = `${state.gatesUnlocked} Open`;
   fuelEl.textContent = `${Math.ceil(state.fuel)}%`;
   fuelEl.classList.toggle("is-low", state.fuel <= 25);
   timerEl.textContent = `${Math.ceil(state.timeLeft)}s`;
@@ -525,6 +535,7 @@ function openLevelsModal() {
       if (state.keysHeld > 0) {
         state.keysHeld -= 1;
         gate.unlocked = true;
+        state.gatesUnlocked += 1;
         state.score += 50; // Hidden gate bonus
         state.timeLeft = Math.min(120, state.timeLeft + 10);
         if (state.tutorialStep === 3) state.tutorialStep = 4;
@@ -590,6 +601,7 @@ function openLevelsModal() {
     fc.y += flow * 0.9;
     if (Math.hypot(fc.x - state.boat.x, fc.y - state.boat.y) < 28) {
       state.fuel = Math.min(100, state.fuel + 25);
+      state.resourcesCollected += 1;
       state.score += 15; // Resource bonus
       state.fuelCrates.splice(i, 1);
       spawnFuelCrate(-120);
@@ -932,6 +944,7 @@ function update(dt, now) {
 
     if (Math.hypot(lantern.x - state.boat.x, lantern.y - state.boat.y) < 30) {
       state.score += 10;
+      state.resourcesCollected += 1;
       state.timeLeft = Math.min(120, state.timeLeft + 3);
       if (state.tutorialStep === 2) state.tutorialStep = 3;
       for (let p = 0; p < 8; p += 1) {
@@ -992,6 +1005,7 @@ function update(dt, now) {
       if (state.keysHeld > 0) {
         state.keysHeld -= 1;
         gate.unlocked = true;
+        state.gatesUnlocked += 1;
         state.score += 50; // Hidden gate bonus
         state.timeLeft = Math.min(120, state.timeLeft + 10);
         if (state.tutorialStep === 3) state.tutorialStep = 4;
@@ -1057,6 +1071,7 @@ function update(dt, now) {
     fc.y += flow * 0.9;
     if (Math.hypot(fc.x - state.boat.x, fc.y - state.boat.y) < 28) {
       state.fuel = Math.min(100, state.fuel + 25);
+      state.resourcesCollected += 1;
       state.score += 15; // Resource bonus
       state.fuelCrates.splice(i, 1);
       spawnFuelCrate(-120);
@@ -1566,6 +1581,54 @@ function drawHazards() {
   }
 }
 
+function drawNavigationIndicator() {
+  if (!state.running) return;
+
+  // Target nearest key if no key held, otherwise nearest locked gate
+  let target = null;
+  let label = "Route";
+  if (state.keysHeld === 0 && state.gateKeys.length > 0) {
+    target = state.gateKeys[0];
+    label = "Key";
+  } else if (state.gates.length > 0 && !state.gates[0].unlocked) {
+    const b = getCanalBounds(state.gates[0].y);
+    target = { x: b.center, y: state.gates[0].y };
+    label = "Gate";
+  }
+
+  const cx = WORLD.width - 54;
+  const cy = 54;
+  ctx.save();
+  ctx.fillStyle = "rgba(11, 25, 30, 0.78)";
+  ctx.strokeStyle = "rgba(148, 210, 189, 0.35)";
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.arc(cx, cy, 28, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+
+  if (target) {
+    const angle = Math.atan2(target.y - state.boat.y, target.x - state.boat.x);
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(angle);
+    ctx.beginPath();
+    ctx.moveTo(14, 0);
+    ctx.lineTo(-6, -6);
+    ctx.lineTo(-6, 6);
+    ctx.closePath();
+    ctx.fillStyle = label === "Key" ? "#38bdf8" : "#e9c46a";
+    ctx.fill();
+    ctx.restore();
+  }
+
+  ctx.fillStyle = "#cbd5e1";
+  ctx.font = "600 10px system-ui, sans-serif";
+  ctx.textAlign = "center";
+  ctx.fillText(label, cx, cy + 40);
+  ctx.restore();
+}
+
 function render(now) {
   drawWater(now);
   drawLilyPads();
@@ -1583,6 +1646,7 @@ function render(now) {
   drawMotes();
   drawTutorialBanner();
   drawLowFuelWarning();
+  drawNavigationIndicator();
 }
 
 function gameLoop(timestamp) {
