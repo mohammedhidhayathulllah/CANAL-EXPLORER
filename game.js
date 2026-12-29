@@ -79,6 +79,9 @@ const state = {
   gates: [],
   gateKeys: [],
   switches: [],
+  flowControllers: [],
+  flowMultiplier: 1,
+  flowTimer: 0,
   fuelCrates: [],
 };
 
@@ -182,6 +185,10 @@ function seedEnvironment() {
   spawnGateKey(-180);
 
   state.switches = [{ x: WORLD.width / 2 - 90, y: -260, active: false }];
+  state.flowControllers = [{ x: WORLD.width / 2 + 80, y: -340, mode: "calm" }];
+  state.flowMultiplier = 1;
+  state.flowTimer = 0;
+  state.bridges = [{ y: -160, raised: false, openProgress: 0 }];
   state.fuelCrates = [];
   if (currentLevel().hard) {
     spawnFuelCrate(-120);
@@ -294,7 +301,7 @@ function resetGame() {
     }
   }
 
-  // Environmental switches
+  // Environmental switches (unlock gates & raise drawbridges)
   for (const sw of state.switches) {
     sw.y += flow;
     if (!sw.active && Math.hypot(sw.x - state.boat.x, sw.y - state.boat.y) < 28) {
@@ -304,12 +311,33 @@ function resetGame() {
         gate.discovered = true;
         gate.unlocked = true;
       }
+      for (const bridge of state.bridges) {
+        bridge.raised = true;
+      }
     }
     if (sw.y > WORLD.height + 40) {
       sw.y = -520;
       sw.active = false;
       const b = getCanalBounds(sw.y);
       sw.x = b.leftBank + 40 + Math.random() * Math.max(40, b.rightBank - b.leftBank - 80);
+    }
+  }
+
+  // Water-flow controllers
+  for (const fc of state.flowControllers) {
+    fc.y += flow;
+    if (Math.hypot(fc.x - state.boat.x, fc.y - state.boat.y) < 28) {
+      state.flowMultiplier = fc.mode === "calm" ? 0.55 : 1.35;
+      state.flowTimer = 5;
+      fc.mode = fc.mode === "calm" ? "surge" : "calm";
+      fc.y = -480;
+      const b = getCanalBounds(fc.y);
+      fc.x = b.leftBank + 40 + Math.random() * Math.max(40, b.rightBank - b.leftBank - 80);
+    }
+    if (fc.y > WORLD.height + 40) {
+      fc.y = -480;
+      const b = getCanalBounds(fc.y);
+      fc.x = b.leftBank + 40 + Math.random() * Math.max(40, b.rightBank - b.leftBank - 80);
     }
   }
 
@@ -434,7 +462,7 @@ function openLevelsModal() {
     }
   }
 
-  // Environmental switches
+  // Environmental switches (unlock gates & raise drawbridges)
   for (const sw of state.switches) {
     sw.y += flow;
     if (!sw.active && Math.hypot(sw.x - state.boat.x, sw.y - state.boat.y) < 28) {
@@ -444,12 +472,33 @@ function openLevelsModal() {
         gate.discovered = true;
         gate.unlocked = true;
       }
+      for (const bridge of state.bridges) {
+        bridge.raised = true;
+      }
     }
     if (sw.y > WORLD.height + 40) {
       sw.y = -520;
       sw.active = false;
       const b = getCanalBounds(sw.y);
       sw.x = b.leftBank + 40 + Math.random() * Math.max(40, b.rightBank - b.leftBank - 80);
+    }
+  }
+
+  // Water-flow controllers
+  for (const fc of state.flowControllers) {
+    fc.y += flow;
+    if (Math.hypot(fc.x - state.boat.x, fc.y - state.boat.y) < 28) {
+      state.flowMultiplier = fc.mode === "calm" ? 0.55 : 1.35;
+      state.flowTimer = 5;
+      fc.mode = fc.mode === "calm" ? "surge" : "calm";
+      fc.y = -480;
+      const b = getCanalBounds(fc.y);
+      fc.x = b.leftBank + 40 + Math.random() * Math.max(40, b.rightBank - b.leftBank - 80);
+    }
+    if (fc.y > WORLD.height + 40) {
+      fc.y = -480;
+      const b = getCanalBounds(fc.y);
+      fc.x = b.leftBank + 40 + Math.random() * Math.max(40, b.rightBank - b.leftBank - 80);
     }
   }
 
@@ -544,7 +593,11 @@ function update(dt, now) {
   if (!state.running || state.paused) return;
 
   const lvl = currentLevel();
-  const flow = lvl.currentSpeed * dt;
+  if (state.flowTimer > 0) {
+    state.flowTimer = Math.max(0, state.flowTimer - dt);
+    if (state.flowTimer === 0) state.flowMultiplier = 1;
+  }
+  const flow = lvl.currentSpeed * state.flowMultiplier * dt;
   state.worldY += flow;
   state.scrollOffset = (state.scrollOffset + flow) % 120;
   state.distance += flow * 0.15;
@@ -695,7 +748,14 @@ function update(dt, now) {
 
   for (const bridge of state.bridges) {
     bridge.y += flow;
-    if (bridge.y > WORLD.height + 120) bridge.y = -220;
+    if (bridge.raised) {
+      bridge.openProgress = Math.min(1, bridge.openProgress + dt * 2.5);
+    }
+    if (bridge.y > WORLD.height + 120) {
+      bridge.y = -220;
+      bridge.raised = false;
+      bridge.openProgress = 0;
+    }
   }
 
   for (const mote of state.motes) {
@@ -788,7 +848,7 @@ function update(dt, now) {
     }
   }
 
-  // Environmental switches
+  // Environmental switches (unlock gates & raise drawbridges)
   for (const sw of state.switches) {
     sw.y += flow;
     if (!sw.active && Math.hypot(sw.x - state.boat.x, sw.y - state.boat.y) < 28) {
@@ -798,12 +858,33 @@ function update(dt, now) {
         gate.discovered = true;
         gate.unlocked = true;
       }
+      for (const bridge of state.bridges) {
+        bridge.raised = true;
+      }
     }
     if (sw.y > WORLD.height + 40) {
       sw.y = -520;
       sw.active = false;
       const b = getCanalBounds(sw.y);
       sw.x = b.leftBank + 40 + Math.random() * Math.max(40, b.rightBank - b.leftBank - 80);
+    }
+  }
+
+  // Water-flow controllers
+  for (const fc of state.flowControllers) {
+    fc.y += flow;
+    if (Math.hypot(fc.x - state.boat.x, fc.y - state.boat.y) < 28) {
+      state.flowMultiplier = fc.mode === "calm" ? 0.55 : 1.35;
+      state.flowTimer = 5;
+      fc.mode = fc.mode === "calm" ? "surge" : "calm";
+      fc.y = -480;
+      const b = getCanalBounds(fc.y);
+      fc.x = b.leftBank + 40 + Math.random() * Math.max(40, b.rightBank - b.leftBank - 80);
+    }
+    if (fc.y > WORLD.height + 40) {
+      fc.y = -480;
+      const b = getCanalBounds(fc.y);
+      fc.x = b.leftBank + 40 + Math.random() * Math.max(40, b.rightBank - b.leftBank - 80);
     }
   }
 
@@ -978,18 +1059,25 @@ function drawBanks() {
 
 function drawBridges() {
   for (const bridge of state.bridges) {
+    const gap = bridge.openProgress * 90;
+    const mid = WORLD.width / 2;
+
     // Shadow on water
     ctx.fillStyle = "rgba(4, 15, 20, 0.32)";
-    ctx.fillRect(WORLD.bankWidth, bridge.y + 18, WORLD.width - WORLD.bankWidth * 2, 46);
+    ctx.fillRect(WORLD.bankWidth, bridge.y + 18, mid - WORLD.bankWidth - gap, 46);
+    ctx.fillRect(mid + gap, bridge.y + 18, WORLD.width - WORLD.bankWidth - (mid + gap), 46);
 
-    // Wooden/stone bridge deck
+    // Wooden/stone bridge deck (splits open when raised)
     ctx.fillStyle = "#6f4e37";
-    ctx.fillRect(0, bridge.y, WORLD.width, 42);
+    ctx.fillRect(0, bridge.y, mid - gap, 42);
+    ctx.fillRect(mid + gap, bridge.y, WORLD.width - (mid + gap), 42);
 
     // Bridge railings
     ctx.fillStyle = "#4a3323";
-    ctx.fillRect(0, bridge.y, WORLD.width, 6);
-    ctx.fillRect(0, bridge.y + 36, WORLD.width, 6);
+    ctx.fillRect(0, bridge.y, mid - gap, 6);
+    ctx.fillRect(0, bridge.y + 36, mid - gap, 6);
+    ctx.fillRect(mid + gap, bridge.y, WORLD.width - (mid + gap), 6);
+    ctx.fillRect(mid + gap, bridge.y + 36, WORLD.width - (mid + gap), 6);
   }
 }
 
@@ -1177,6 +1265,16 @@ function drawSwitchesAndFuel() {
     ctx.fill();
     ctx.lineWidth = 2;
     ctx.strokeStyle = "#f1f5f2";
+    ctx.stroke();
+  }
+
+  for (const fc of state.flowControllers) {
+    ctx.beginPath();
+    ctx.arc(fc.x, fc.y, 12, 0, Math.PI * 2);
+    ctx.fillStyle = fc.mode === "calm" ? "#38bdf8" : "#f59e0b";
+    ctx.fill();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = "#e0f2fe";
     ctx.stroke();
   }
 
