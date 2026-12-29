@@ -32,7 +32,7 @@ const LEVELS = [
 const WORLD = {
   width: canvas.width,
   height: canvas.height,
-  bankWidth: 88,
+  bankWidth: 92,
   boatSpeed: 260,
 };
 
@@ -57,6 +57,11 @@ const state = {
   ripples: [],
   lanterns: [],
   reeds: [],
+  rocks: [],
+  lilyPads: [],
+  bridges: [],
+  waterfalls: [],
+  motes: [],
 };
 
 function currentLevel() {
@@ -65,17 +70,63 @@ function currentLevel() {
 
 function seedEnvironment() {
   state.reeds = [];
-  for (let i = 0; i < 28; i += 1) {
+  for (let i = 0; i < 34; i += 1) {
     const side = i % 2 === 0 ? "left" : "right";
     const x =
       side === "left"
-        ? 18 + Math.random() * (WORLD.bankWidth - 28)
-        : WORLD.width - WORLD.bankWidth + 10 + Math.random() * (WORLD.bankWidth - 28);
+        ? 14 + Math.random() * (WORLD.bankWidth - 24)
+        : WORLD.width - WORLD.bankWidth + 10 + Math.random() * (WORLD.bankWidth - 24);
     state.reeds.push({
       x,
       y: Math.random() * WORLD.height,
-      size: 6 + Math.random() * 8,
+      size: 7 + Math.random() * 9,
       swayOffset: Math.random() * Math.PI * 2,
+      hue: Math.random() > 0.5 ? "#3a6b48" : "#2e5a3c",
+    });
+  }
+
+  state.rocks = [];
+  for (let i = 0; i < 14; i += 1) {
+    const side = i % 2 === 0 ? "left" : "right";
+    const x =
+      side === "left"
+        ? WORLD.bankWidth - 6 + Math.random() * 18
+        : WORLD.width - WORLD.bankWidth - 12 + Math.random() * 18;
+    state.rocks.push({
+      x,
+      y: Math.random() * WORLD.height,
+      rx: 8 + Math.random() * 10,
+      ry: 6 + Math.random() * 7,
+      shade: Math.random() > 0.5 ? "#6b705c" : "#585c4e",
+    });
+  }
+
+  state.lilyPads = [];
+  for (let i = 0; i < 9; i += 1) {
+    const margin = WORLD.bankWidth + 28;
+    state.lilyPads.push({
+      x: margin + Math.random() * (WORLD.width - margin * 2),
+      y: Math.random() * WORLD.height,
+      radius: 9 + Math.random() * 6,
+      angle: Math.random() * Math.PI * 2,
+      hasFlower: Math.random() > 0.55,
+    });
+  }
+
+  state.waterfalls = [
+    { side: "left", y: 140, width: 42 },
+    { side: "right", y: 420, width: 46 },
+  ];
+
+  state.bridges = [{ y: -160 }];
+
+  state.motes = [];
+  for (let i = 0; i < 22; i += 1) {
+    state.motes.push({
+      x: Math.random() * WORLD.width,
+      y: Math.random() * WORLD.height,
+      r: 1.2 + Math.random() * 1.8,
+      phase: Math.random() * Math.PI * 2,
     });
   }
 
@@ -86,7 +137,7 @@ function seedEnvironment() {
 }
 
 function spawnLantern(yPos = -30) {
-  const margin = WORLD.bankWidth + 40;
+  const margin = WORLD.bankWidth + 44;
   const x = margin + Math.random() * (WORLD.width - margin * 2);
   state.lanterns.push({
     x,
@@ -280,6 +331,33 @@ function update(dt, now) {
     reed.sway = Math.sin(now * 0.002 + reed.swayOffset) * 2.5;
   }
 
+  for (const rock of state.rocks) {
+    rock.y += flow;
+    if (rock.y > WORLD.height + 24) rock.y = -24;
+  }
+
+  for (const pad of state.lilyPads) {
+    pad.y += flow * 0.75;
+    pad.angle += dt * 0.2;
+    if (pad.y > WORLD.height + 24) pad.y = -24;
+  }
+
+  for (const wf of state.waterfalls) {
+    wf.y += flow;
+    if (wf.y > WORLD.height + 80) wf.y = -80;
+  }
+
+  for (const bridge of state.bridges) {
+    bridge.y += flow;
+    if (bridge.y > WORLD.height + 120) bridge.y = -220;
+  }
+
+  for (const mote of state.motes) {
+    mote.y += flow * 0.35;
+    mote.x += Math.sin(now * 0.0015 + mote.phase) * 12 * dt;
+    if (mote.y > WORLD.height + 10) mote.y = -10;
+  }
+
   for (let i = state.lanterns.length - 1; i >= 0; i -= 1) {
     const lantern = state.lanterns[i];
     lantern.y += flow * 0.9;
@@ -301,7 +379,7 @@ function update(dt, now) {
   updateHud();
 }
 
-function drawWater() {
+function drawWater(now) {
   const lvl = currentLevel();
   const waterGrad = ctx.createLinearGradient(WORLD.bankWidth, 0, WORLD.width - WORLD.bankWidth, 0);
   waterGrad.addColorStop(0, lvl.waterEdge);
@@ -310,14 +388,72 @@ function drawWater() {
   ctx.fillStyle = waterGrad;
   ctx.fillRect(0, 0, WORLD.width, WORLD.height);
 
-  ctx.strokeStyle = "rgba(186, 230, 224, 0.09)";
+  // Flowing current lines
+  ctx.strokeStyle = "rgba(186, 230, 224, 0.11)";
   ctx.lineWidth = 2;
-  for (let x = WORLD.bankWidth + 36; x < WORLD.width - WORLD.bankWidth; x += 68) {
+  for (let x = WORLD.bankWidth + 36; x < WORLD.width - WORLD.bankWidth; x += 64) {
     for (let y = -120 + state.scrollOffset; y < WORLD.height + 40; y += 120) {
       ctx.beginPath();
       ctx.moveTo(x, y);
-      ctx.lineTo(x, y + 42);
+      ctx.lineTo(x + Math.sin(now * 0.002 + y * 0.02) * 3, y + 46);
       ctx.stroke();
+    }
+  }
+
+  // Sunlit shimmer highlights
+  ctx.fillStyle = "rgba(224, 247, 244, 0.06)";
+  for (let i = 0; i < 6; i += 1) {
+    const sx = WORLD.bankWidth + 90 + i * 110;
+    const sy = ((state.scrollOffset * 1.4 + i * 95) % (WORLD.height + 60)) - 30;
+    ctx.beginPath();
+    ctx.ellipse(sx, sy, 18, 5, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
+function drawLilyPads() {
+  for (const pad of state.lilyPads) {
+    ctx.save();
+    ctx.translate(pad.x, pad.y);
+    ctx.rotate(pad.angle);
+    ctx.beginPath();
+    ctx.arc(0, 0, pad.radius, 0.25, Math.PI * 2 - 0.25);
+    ctx.lineTo(0, 0);
+    ctx.closePath();
+    ctx.fillStyle = "#3f7d4c";
+    ctx.fill();
+
+    if (pad.hasFlower) {
+      ctx.beginPath();
+      ctx.arc(2, -2, 3.2, 0, Math.PI * 2);
+      ctx.fillStyle = "#f9bec7";
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+}
+
+function drawWaterfalls(now) {
+  for (const wf of state.waterfalls) {
+    const isLeft = wf.side === "left";
+    const startX = isLeft ? 0 : WORLD.width - WORLD.bankWidth;
+    const endX = isLeft ? WORLD.bankWidth + 24 : WORLD.width - WORLD.bankWidth - 24;
+
+    const grad = ctx.createLinearGradient(startX, wf.y, endX, wf.y);
+    grad.addColorStop(0, "rgba(186, 230, 253, 0.85)");
+    grad.addColorStop(1, "rgba(224, 247, 250, 0.15)");
+
+    ctx.fillStyle = grad;
+    ctx.fillRect(Math.min(startX, endX), wf.y - wf.width / 2, Math.abs(endX - startX), wf.width);
+
+    // Foam & mist at splash zone
+    const splashX = isLeft ? WORLD.bankWidth + 14 : WORLD.width - WORLD.bankWidth - 14;
+    for (let i = 0; i < 4; i += 1) {
+      const r = 6 + ((now * 0.02 + i * 7) % 12);
+      ctx.beginPath();
+      ctx.arc(splashX, wf.y + (i - 1.5) * 9, r, 0, Math.PI * 2);
+      ctx.fillStyle = "rgba(240, 253, 255, 0.32)";
+      ctx.fill();
     }
   }
 }
@@ -331,11 +467,35 @@ function drawBanks() {
   ctx.fillRect(WORLD.bankWidth - 8, 0, 8, WORLD.height);
   ctx.fillRect(WORLD.width - WORLD.bankWidth, 0, 8, WORLD.height);
 
+  for (const rock of state.rocks) {
+    ctx.beginPath();
+    ctx.ellipse(rock.x, rock.y, rock.rx, rock.ry, 0, 0, Math.PI * 2);
+    ctx.fillStyle = rock.shade;
+    ctx.fill();
+  }
+
   for (const reed of state.reeds) {
     ctx.beginPath();
     ctx.arc(reed.x + (reed.sway || 0), reed.y, reed.size, 0, Math.PI * 2);
-    ctx.fillStyle = "#3a6b48";
+    ctx.fillStyle = reed.hue;
     ctx.fill();
+  }
+}
+
+function drawBridges() {
+  for (const bridge of state.bridges) {
+    // Shadow on water
+    ctx.fillStyle = "rgba(4, 15, 20, 0.32)";
+    ctx.fillRect(WORLD.bankWidth, bridge.y + 18, WORLD.width - WORLD.bankWidth * 2, 46);
+
+    // Wooden/stone bridge deck
+    ctx.fillStyle = "#6f4e37";
+    ctx.fillRect(0, bridge.y, WORLD.width, 42);
+
+    // Bridge railings
+    ctx.fillStyle = "#4a3323";
+    ctx.fillRect(0, bridge.y, WORLD.width, 6);
+    ctx.fillRect(0, bridge.y + 36, WORLD.width, 6);
   }
 }
 
@@ -398,12 +558,25 @@ function drawBoat() {
   ctx.restore();
 }
 
-function render() {
-  drawWater();
+function drawMotes() {
+  ctx.fillStyle = "rgba(233, 196, 106, 0.35)";
+  for (const mote of state.motes) {
+    ctx.beginPath();
+    ctx.arc(mote.x, mote.y, mote.r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
+function render(now) {
+  drawWater(now);
+  drawLilyPads();
   drawRipples();
   drawLanterns();
   drawBanks();
+  drawWaterfalls(now);
   drawBoat();
+  drawBridges();
+  drawMotes();
 }
 
 function gameLoop(timestamp) {
@@ -411,7 +584,7 @@ function gameLoop(timestamp) {
   state.lastTime = timestamp;
 
   update(dt, timestamp);
-  render();
+  render(timestamp);
 
   requestAnimationFrame(gameLoop);
 }
