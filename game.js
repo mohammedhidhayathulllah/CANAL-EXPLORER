@@ -6,6 +6,7 @@ const ctx = canvas.getContext("2d");
 const scoreEl = document.getElementById("score");
 const distanceEl = document.getElementById("distance");
 const keysCountEl = document.getElementById("keysCount");
+const fuelEl = document.getElementById("fuel");
 const levelLabelEl = document.getElementById("levelLabel");
 
 const homeOverlay = document.getElementById("homeOverlay");
@@ -29,6 +30,7 @@ const LEVELS = [
   { id: "emerald", name: "Emerald Waterway", currentSpeed: 95, waterEdge: "#0f4c5c", waterMid: "#1b6b78" },
   { id: "misty", name: "Misty Locks", currentSpeed: 130, waterEdge: "#16425b", waterMid: "#2f6690" },
   { id: "lantern", name: "Lantern Gorge", currentSpeed: 165, waterEdge: "#1b3a4b", waterMid: "#065a60" },
+  { id: "ironlock", name: "Ironlock Rapids (Hard)", currentSpeed: 195, waterEdge: "#1e293b", waterMid: "#0f4c5c", hard: true },
 ];
 
 const WORLD = {
@@ -50,6 +52,7 @@ const state = {
   distance: 0,
   worldY: 0,
   keysHeld: 0,
+  fuel: 100,
   tutorialStep: 0,
   scrollOffset: 0,
   lastTime: 0,
@@ -75,6 +78,8 @@ const state = {
   motes: [],
   gates: [],
   gateKeys: [],
+  switches: [],
+  fuelCrates: [],
 };
 
 function currentLevel() {
@@ -175,6 +180,18 @@ function seedEnvironment() {
   state.gates = [{ y: -420, unlocked: false, openProgress: 0, discovered: false }];
   state.gateKeys = [];
   spawnGateKey(-180);
+
+  state.switches = [{ x: WORLD.width / 2 - 90, y: -260, active: false }];
+  state.fuelCrates = [];
+  if (currentLevel().hard) {
+    spawnFuelCrate(-120);
+  }
+}
+
+function spawnFuelCrate(yPos = -80) {
+  const bounds = getCanalBounds(yPos);
+  const x = bounds.leftBank + 40 + Math.random() * Math.max(40, bounds.rightBank - bounds.leftBank - 80);
+  state.fuelCrates.push({ x, y: yPos });
 }
 
 function spawnGateKey(yPos = -80) {
@@ -208,6 +225,7 @@ function resetGame() {
   state.distance = 0;
   state.worldY = 0;
   state.keysHeld = 0;
+  state.fuel = 100;
   state.tutorialStep = currentLevel().guided ? 1 : 0;
   state.scrollOffset = 0;
   state.paused = false;
@@ -276,6 +294,41 @@ function resetGame() {
     }
   }
 
+  // Environmental switches
+  for (const sw of state.switches) {
+    sw.y += flow;
+    if (!sw.active && Math.hypot(sw.x - state.boat.x, sw.y - state.boat.y) < 28) {
+      sw.active = true;
+      state.score += 25;
+      for (const gate of state.gates) {
+        gate.discovered = true;
+        gate.unlocked = true;
+      }
+    }
+    if (sw.y > WORLD.height + 40) {
+      sw.y = -520;
+      sw.active = false;
+      const b = getCanalBounds(sw.y);
+      sw.x = b.leftBank + 40 + Math.random() * Math.max(40, b.rightBank - b.leftBank - 80);
+    }
+  }
+
+  // Fuel crates
+  for (let i = state.fuelCrates.length - 1; i >= 0; i -= 1) {
+    const fc = state.fuelCrates[i];
+    fc.y += flow * 0.9;
+    if (Math.hypot(fc.x - state.boat.x, fc.y - state.boat.y) < 28) {
+      state.fuel = Math.min(100, state.fuel + 25);
+      state.fuelCrates.splice(i, 1);
+      spawnFuelCrate(-120);
+      continue;
+    }
+    if (fc.y > WORLD.height + 40) {
+      state.fuelCrates.splice(i, 1);
+      spawnFuelCrate(-120);
+    }
+  }
+
   updateHud();
   pauseBtn.textContent = "Pause";
 }
@@ -284,6 +337,7 @@ function updateHud() {
   scoreEl.textContent = String(state.score);
   distanceEl.textContent = `${Math.floor(state.distance)} m`;
   keysCountEl.textContent = String(state.keysHeld);
+  fuelEl.textContent = currentLevel().hard ? `${Math.ceil(state.fuel)}%` : "∞";
   levelLabelEl.textContent = currentLevel().name;
 }
 
@@ -377,6 +431,41 @@ function openLevelsModal() {
       gate.openProgress = 0;
       gate.discovered = false;
       spawnGateKey(-320);
+    }
+  }
+
+  // Environmental switches
+  for (const sw of state.switches) {
+    sw.y += flow;
+    if (!sw.active && Math.hypot(sw.x - state.boat.x, sw.y - state.boat.y) < 28) {
+      sw.active = true;
+      state.score += 25;
+      for (const gate of state.gates) {
+        gate.discovered = true;
+        gate.unlocked = true;
+      }
+    }
+    if (sw.y > WORLD.height + 40) {
+      sw.y = -520;
+      sw.active = false;
+      const b = getCanalBounds(sw.y);
+      sw.x = b.leftBank + 40 + Math.random() * Math.max(40, b.rightBank - b.leftBank - 80);
+    }
+  }
+
+  // Fuel crates
+  for (let i = state.fuelCrates.length - 1; i >= 0; i -= 1) {
+    const fc = state.fuelCrates[i];
+    fc.y += flow * 0.9;
+    if (Math.hypot(fc.x - state.boat.x, fc.y - state.boat.y) < 28) {
+      state.fuel = Math.min(100, state.fuel + 25);
+      state.fuelCrates.splice(i, 1);
+      spawnFuelCrate(-120);
+      continue;
+    }
+    if (fc.y > WORLD.height + 40) {
+      state.fuelCrates.splice(i, 1);
+      spawnFuelCrate(-120);
     }
   }
 
@@ -494,6 +583,25 @@ function update(dt, now) {
   if (currentSpeed > 15) {
     state.boat.oarPhase += dt * (4 + currentSpeed * 0.03);
     if (state.tutorialStep === 1) state.tutorialStep = 2;
+  }
+
+  // Strict resource limit in Hard mode
+  if (lvl.hard) {
+    const drain = (currentSpeed > 15 ? 4.2 : 1.5) * dt;
+    state.fuel = Math.max(0, state.fuel - drain);
+    if (state.fuel <= 0) {
+      state.running = false;
+      openModal("Out of Fuel", (container) => {
+        container.innerHTML = `<p>Your skiff ran out of fuel in ${lvl.name}. Distance: <strong>${Math.floor(state.distance)} m</strong>, Score: <strong>${state.score}</strong>.</p>`;
+        const retryBtn = document.createElement("button");
+        retryBtn.type = "button";
+        retryBtn.className = "btn btn--primary";
+        retryBtn.textContent = "Try Again";
+        retryBtn.addEventListener("click", startGame);
+        container.appendChild(retryBtn);
+      });
+      return;
+    }
   }
 
   if (state.boat.hitTimer > 0) {
@@ -677,6 +785,41 @@ function update(dt, now) {
       gate.openProgress = 0;
       gate.discovered = false;
       spawnGateKey(-320);
+    }
+  }
+
+  // Environmental switches
+  for (const sw of state.switches) {
+    sw.y += flow;
+    if (!sw.active && Math.hypot(sw.x - state.boat.x, sw.y - state.boat.y) < 28) {
+      sw.active = true;
+      state.score += 25;
+      for (const gate of state.gates) {
+        gate.discovered = true;
+        gate.unlocked = true;
+      }
+    }
+    if (sw.y > WORLD.height + 40) {
+      sw.y = -520;
+      sw.active = false;
+      const b = getCanalBounds(sw.y);
+      sw.x = b.leftBank + 40 + Math.random() * Math.max(40, b.rightBank - b.leftBank - 80);
+    }
+  }
+
+  // Fuel crates
+  for (let i = state.fuelCrates.length - 1; i >= 0; i -= 1) {
+    const fc = state.fuelCrates[i];
+    fc.y += flow * 0.9;
+    if (Math.hypot(fc.x - state.boat.x, fc.y - state.boat.y) < 28) {
+      state.fuel = Math.min(100, state.fuel + 25);
+      state.fuelCrates.splice(i, 1);
+      spawnFuelCrate(-120);
+      continue;
+    }
+    if (fc.y > WORLD.height + 40) {
+      state.fuelCrates.splice(i, 1);
+      spawnFuelCrate(-120);
     }
   }
 
@@ -1026,12 +1169,33 @@ function drawTutorialBanner() {
   ctx.restore();
 }
 
+function drawSwitchesAndFuel() {
+  for (const sw of state.switches) {
+    ctx.beginPath();
+    ctx.arc(sw.x, sw.y, 13, 0, Math.PI * 2);
+    ctx.fillStyle = sw.active ? "#2a9d8f" : "#e76f51";
+    ctx.fill();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = "#f1f5f2";
+    ctx.stroke();
+  }
+
+  for (const fc of state.fuelCrates) {
+    ctx.fillStyle = "#f4a261";
+    ctx.fillRect(fc.x - 9, fc.y - 9, 18, 18);
+    ctx.strokeStyle = "#fef3c7";
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(fc.x - 9, fc.y - 9, 18, 18);
+  }
+}
+
 function render(now) {
   drawWater(now);
   drawLilyPads();
   drawRipples();
   drawLanterns();
   drawGateKeys();
+  drawSwitchesAndFuel();
   drawBanks();
   drawWaterfalls(now);
   drawGates();
