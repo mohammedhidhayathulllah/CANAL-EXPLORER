@@ -14,7 +14,7 @@
         <span class="hud__badge" aria-hidden="true">⚓</span>
         <div>
           <h1 class="hud__title">Canal Explorer</h1>
-          <p class="hud__subtitle">Emerald Waterway</p>
+          <p id="levelLabel" class="hud__subtitle">Emerald Waterway</p>
         </div>
       </div>
 
@@ -30,6 +30,7 @@
       </div>
 
       <div class="hud__actions">
+        <button id="homeBtn" class="btn btn--ghost" type="button">Home</button>
         <button id="pauseBtn" class="btn btn--secondary" type="button">Pause</button>
         <button id="resetBtn" class="btn btn--ghost" type="button">Reset</button>
       </div>
@@ -38,18 +39,31 @@
     <section class="viewport">
       <canvas id="gameCanvas" width="900" height="600" aria-label="Canal Explorer Game Canvas"></canvas>
 
-      <div id="overlay" class="overlay">
-        <div class="overlay__card">
+      <!-- Home Screen Overlay -->
+      <div id="homeOverlay" class="overlay">
+        <div class="home-card">
           <span class="overlay__eyebrow">Water Adventure</span>
-          <h2 class="overlay__title">Chart the Old Canal</h2>
-          <p class="overlay__desc">
-            Steer your wooden skiff through calm emerald waters, glide past mossy banks, and collect floating lanterns.
-          </p>
-          <button id="startBtn" class="btn btn--primary" type="button">Set Sail</button>
-          <div class="overlay__controls">
-            <span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or Arrow Keys to steer</span>
-            <span><kbd>Space</kbd> to pause</span>
+          <h2 class="home-card__title">Canal Explorer</h2>
+          <p class="home-card__tagline">Navigate serene waterways, gather drifting lanterns, and chart every lock.</p>
+
+          <nav class="menu-list" aria-label="Main Menu">
+            <button id="playBtn" class="btn btn--primary menu-btn" type="button">Play</button>
+            <button id="levelsBtn" class="btn btn--secondary menu-btn" type="button">Level Selection</button>
+            <button id="howToBtn" class="btn btn--secondary menu-btn" type="button">How to Play</button>
+            <button id="settingsBtn" class="btn btn--secondary menu-btn" type="button">Settings</button>
+            <button id="exitBtn" class="btn btn--ghost menu-btn" type="button">Exit</button>
+          </nav>
+        </div>
+      </div>
+
+      <!-- Sub-screen Modal -->
+      <div id="modalOverlay" class="overlay is-hidden" role="dialog" aria-modal="true">
+        <div class="modal-card">
+          <div class="modal-card__header">
+            <h3 id="modalTitle" class="modal-card__title">Title</h3>
+            <button id="closeModalBtn" class="btn btn--ghost btn--icon" type="button" aria-label="Close">✕</button>
           </div>
+          <div id="modalBody" class="modal-card__body"></div>
         </div>
       </div>
     </section>
