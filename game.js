@@ -50,6 +50,7 @@ const state = {
   settings: {
     ripples: true,
     highSpeed: false,
+    sound: true,
   },
   score: 0,
   distance: 0,
@@ -97,6 +98,119 @@ const state = {
   logs: [],
   whirlpools: [],
   blockades: [],
+};
+
+const AudioEngine = {
+  ctx: null,
+  ambienceGain: null,
+  musicTimer: null,
+  lastOarTime: 0,
+  lastAlertTime: 0,
+
+  init() {
+    if (this.ctx || !state.settings.sound) return;
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) return;
+    this.ctx = new AudioCtx();
+    this.startWaterAmbience();
+    this.startBackgroundMusic();
+  },
+
+  setEnabled(enabled) {
+    state.settings.sound = enabled;
+    if (!this.ctx) {
+      if (enabled) this.init();
+      return;
+    }
+    if (enabled) {
+      this.ctx.resume();
+    } else {
+      this.ctx.suspend();
+    }
+  },
+
+  startWaterAmbience() {
+    if (!this.ctx) return;
+    const bufferSize = this.ctx.sampleRate * 2;
+    const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+    const data = buffer.getChannelData(0);
+    let lastOut = 0;
+    for (let i = 0; i < bufferSize; i += 1) {
+      const white = Math.random() * 2 - 1;
+      data[i] = (lastOut + 0.02 * white) / 1.02;
+      lastOut = data[i];
+    }
+    const noise = this.ctx.createBufferSource();
+    noise.buffer = buffer;
+    noise.loop = true;
+
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = "lowpass";
+    filter.frequency.value = 380;
+
+    this.ambienceGain = this.ctx.createGain();
+    this.ambienceGain.gain.value = 0.08;
+
+    noise.connect(filter);
+    filter.connect(this.ambienceGain);
+    this.ambienceGain.connect(this.ctx.destination);
+    noise.start();
+  },
+
+  startBackgroundMusic() {
+    if (!this.ctx || this.musicTimer) return;
+    const notes = [261.63, 293.66, 329.63, 392.0, 440.0];
+    let step = 0;
+    this.musicTimer = setInterval(() => {
+      if (!state.running || state.paused || !state.settings.sound || !this.ctx) return;
+      const freq = notes[step % notes.length];
+      step += 1;
+      this.playTone(freq, 1.4, "sine", 0.035);
+    }, 1800);
+  },
+
+  playTone(freq, duration, type = "sine", volume = 0.08) {
+    if (!this.ctx || !state.settings.sound) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, now);
+    gain.gain.setValueAtTime(volume, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+    osc.connect(gain);
+    gain.connect(this.ctx.destination);
+    osc.start(now);
+    osc.stop(now + duration);
+  },
+
+  playOarSplash() {
+    const now = performance.now();
+    if (now - this.lastOarTime < 420) return;
+    this.lastOarTime = now;
+    this.playTone(150, 0.12, "triangle", 0.025);
+  },
+
+  playGateUnlock() {
+    this.playTone(392, 0.25, "sine", 0.09);
+    setTimeout(() => this.playTone(523.25, 0.35, "sine", 0.09), 90);
+    setTimeout(() => this.playTone(659.25, 0.45, "sine", 0.09), 180);
+  },
+
+  playSwitch() {
+    this.playTone(587.33, 0.14, "triangle", 0.07);
+  },
+
+  playCollect() {
+    this.playTone(659.25, 0.15, "sine", 0.07);
+  },
+
+  playAlert() {
+    const now = performance.now();
+    if (now - this.lastAlertTime < 2200) return;
+    this.lastAlertTime = now;
+    this.playTone(220, 0.2, "sawtooth", 0.04);
+  },
 };
 
 function currentLevel() {
@@ -310,6 +424,7 @@ function resetGame() {
         state.gatesUnlocked += 1;
         state.score += 50; // Hidden gate bonus
         state.timeLeft = Math.min(120, state.timeLeft + 10);
+        AudioEngine.playGateUnlock();
         if (state.tutorialStep === 3) state.tutorialStep = 4;
       } else {
         state.boat.y = gate.y + 26;
@@ -333,6 +448,7 @@ function resetGame() {
     if (!sw.active && Math.hypot(sw.x - state.boat.x, sw.y - state.boat.y) < 28) {
       sw.active = true;
       state.score += 25;
+      AudioEngine.playSwitch();
       for (const gate of state.gates) {
         gate.discovered = true;
         gate.unlocked = true;
@@ -355,6 +471,7 @@ function resetGame() {
     if (Math.hypot(fc.x - state.boat.x, fc.y - state.boat.y) < 28) {
       state.flowMultiplier = fc.mode === "calm" ? 0.55 : 1.35;
       state.flowTimer = 5;
+      AudioEngine.playSwitch();
       fc.mode = fc.mode === "calm" ? "surge" : "calm";
       fc.y = -480;
       const b = getCanalBounds(fc.y);
@@ -448,6 +565,10 @@ function resetGame() {
     }
   }
 
+  if (state.fuel <= 25 || state.timeLeft <= 15) {
+    AudioEngine.playAlert();
+  }
+
   updateHud();
   pauseBtn.textContent = "Pause";
 }
@@ -473,6 +594,7 @@ function showHome() {
 }
 
 function startGame() {
+  AudioEngine.init();
   resetGame();
   state.running = true;
   state.paused = false;
@@ -543,6 +665,7 @@ function openLevelsModal() {
         state.gatesUnlocked += 1;
         state.score += 50; // Hidden gate bonus
         state.timeLeft = Math.min(120, state.timeLeft + 10);
+        AudioEngine.playGateUnlock();
         if (state.tutorialStep === 3) state.tutorialStep = 4;
       } else {
         state.boat.y = gate.y + 26;
@@ -566,6 +689,7 @@ function openLevelsModal() {
     if (!sw.active && Math.hypot(sw.x - state.boat.x, sw.y - state.boat.y) < 28) {
       sw.active = true;
       state.score += 25;
+      AudioEngine.playSwitch();
       for (const gate of state.gates) {
         gate.discovered = true;
         gate.unlocked = true;
@@ -588,6 +712,7 @@ function openLevelsModal() {
     if (Math.hypot(fc.x - state.boat.x, fc.y - state.boat.y) < 28) {
       state.flowMultiplier = fc.mode === "calm" ? 0.55 : 1.35;
       state.flowTimer = 5;
+      AudioEngine.playSwitch();
       fc.mode = fc.mode === "calm" ? "surge" : "calm";
       fc.y = -480;
       const b = getCanalBounds(fc.y);
@@ -681,6 +806,10 @@ function openLevelsModal() {
     }
   }
 
+  if (state.fuel <= 25 || state.timeLeft <= 15) {
+    AudioEngine.playAlert();
+  }
+
   updateHud();
         closeModal();
       });
@@ -715,8 +844,16 @@ function openSettingsModal() {
       state.settings.highSpeed = e.target.checked;
     });
 
+    const soundRow = document.createElement("label");
+    soundRow.className = "setting-row";
+    soundRow.innerHTML = `<span>Sound &amp; Music</span><input type="checkbox" ${state.settings.sound ? "checked" : ""} />`;
+    soundRow.querySelector("input").addEventListener("change", (e) => {
+      AudioEngine.setEnabled(e.target.checked);
+    });
+
     container.appendChild(rippleRow);
     container.appendChild(speedRow);
+    container.appendChild(soundRow);
   });
 }
 
@@ -843,6 +980,7 @@ function update(dt, now) {
 
   if (currentSpeed > 15) {
     state.boat.oarPhase += dt * (4 + currentSpeed * 0.03);
+    AudioEngine.playOarSplash();
     if (state.tutorialStep === 1) state.tutorialStep = 2;
   }
 
@@ -980,6 +1118,7 @@ function update(dt, now) {
       state.score += 10;
       state.resourcesCollected += 1;
       state.timeLeft = Math.min(120, state.timeLeft + 3);
+      AudioEngine.playCollect();
       if (state.tutorialStep === 2) state.tutorialStep = 3;
       for (let p = 0; p < 8; p += 1) {
         const a = (Math.PI * 2 * p) / 8;
@@ -1042,6 +1181,7 @@ function update(dt, now) {
         state.gatesUnlocked += 1;
         state.score += 50; // Hidden gate bonus
         state.timeLeft = Math.min(120, state.timeLeft + 10);
+        AudioEngine.playGateUnlock();
         if (state.tutorialStep === 3) state.tutorialStep = 4;
       } else {
         state.boat.y = gate.y + 26;
@@ -1065,6 +1205,7 @@ function update(dt, now) {
     if (!sw.active && Math.hypot(sw.x - state.boat.x, sw.y - state.boat.y) < 28) {
       sw.active = true;
       state.score += 25;
+      AudioEngine.playSwitch();
       for (const gate of state.gates) {
         gate.discovered = true;
         gate.unlocked = true;
@@ -1087,6 +1228,7 @@ function update(dt, now) {
     if (Math.hypot(fc.x - state.boat.x, fc.y - state.boat.y) < 28) {
       state.flowMultiplier = fc.mode === "calm" ? 0.55 : 1.35;
       state.flowTimer = 5;
+      AudioEngine.playSwitch();
       fc.mode = fc.mode === "calm" ? "surge" : "calm";
       fc.y = -480;
       const b = getCanalBounds(fc.y);
@@ -1178,6 +1320,10 @@ function update(dt, now) {
       const b = getCanalBounds(wp.y);
       wp.x = b.leftBank + 50 + Math.random() * Math.max(40, b.rightBank - b.leftBank - 100);
     }
+  }
+
+  if (state.fuel <= 25 || state.timeLeft <= 15) {
+    AudioEngine.playAlert();
   }
 
   updateHud();
