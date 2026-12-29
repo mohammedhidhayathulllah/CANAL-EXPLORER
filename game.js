@@ -5,6 +5,7 @@ const ctx = canvas.getContext("2d");
 
 const scoreEl = document.getElementById("score");
 const distanceEl = document.getElementById("distance");
+const keysCountEl = document.getElementById("keysCount");
 const levelLabelEl = document.getElementById("levelLabel");
 
 const homeOverlay = document.getElementById("homeOverlay");
@@ -47,6 +48,7 @@ const state = {
   score: 0,
   distance: 0,
   worldY: 0,
+  keysHeld: 0,
   scrollOffset: 0,
   lastTime: 0,
   keys: new Set(),
@@ -69,6 +71,8 @@ const state = {
   bridges: [],
   waterfalls: [],
   motes: [],
+  gates: [],
+  gateKeys: [],
 };
 
 function currentLevel() {
@@ -165,6 +169,17 @@ function seedEnvironment() {
   for (let i = 0; i < 5; i += 1) {
     spawnLantern(Math.random() * (WORLD.height * 0.8));
   }
+
+  state.gates = [{ y: -420, unlocked: false, openProgress: 0, discovered: false }];
+  state.gateKeys = [];
+  spawnGateKey(-180);
+}
+
+function spawnGateKey(yPos = -80) {
+  const bounds = getCanalBounds(yPos);
+  const nearLeft = Math.random() > 0.5;
+  const x = nearLeft ? bounds.leftBank + 26 : bounds.rightBank - 26;
+  state.gateKeys.push({ x, y: yPos, pulse: Math.random() * Math.PI * 2 });
 }
 
 function spawnLantern(yPos = -30) {
@@ -190,6 +205,7 @@ function resetGame() {
   state.score = 0;
   state.distance = 0;
   state.worldY = 0;
+  state.keysHeld = 0;
   state.scrollOffset = 0;
   state.paused = false;
   state.boat.x = WORLD.width / 2;
@@ -210,6 +226,52 @@ function resetGame() {
     if (p.alpha <= 0) state.particles.splice(i, 1);
   }
 
+  for (let i = state.gateKeys.length - 1; i >= 0; i -= 1) {
+    const gk = state.gateKeys[i];
+    gk.y += flow * 0.9;
+    gk.pulse += dt * 3.5;
+
+    if (Math.hypot(gk.x - state.boat.x, gk.y - state.boat.y) < 30) {
+      state.keysHeld += 1;
+      state.gateKeys.splice(i, 1);
+      continue;
+    }
+
+    if (gk.y > WORLD.height + 40) {
+      state.gateKeys.splice(i, 1);
+      spawnGateKey(-60);
+    }
+  }
+
+  for (const gate of state.gates) {
+    gate.y += flow;
+    if (Math.abs(gate.y - state.boat.y) < 250) {
+      gate.discovered = true;
+    }
+
+    if (gate.unlocked) {
+      gate.openProgress = Math.min(1, gate.openProgress + dt * 2.2);
+    } else if (Math.abs(state.boat.y - gate.y) < 24) {
+      if (state.keysHeld > 0) {
+        state.keysHeld -= 1;
+        gate.unlocked = true;
+        state.score += 50;
+      } else {
+        state.boat.y = gate.y + 26;
+        state.boat.vy = Math.max(80, Math.abs(state.boat.vy));
+        state.boat.hitTimer = 0.2;
+      }
+    }
+
+    if (gate.y > WORLD.height + 80) {
+      gate.y = -720;
+      gate.unlocked = false;
+      gate.openProgress = 0;
+      gate.discovered = false;
+      spawnGateKey(-320);
+    }
+  }
+
   updateHud();
   pauseBtn.textContent = "Pause";
 }
@@ -217,6 +279,7 @@ function resetGame() {
 function updateHud() {
   scoreEl.textContent = String(state.score);
   distanceEl.textContent = `${Math.floor(state.distance)} m`;
+  keysCountEl.textContent = String(state.keysHeld);
   levelLabelEl.textContent = currentLevel().name;
 }
 
@@ -264,6 +327,52 @@ function openLevelsModal() {
     p.y += p.vy * dt;
     p.alpha -= dt * 2.2;
     if (p.alpha <= 0) state.particles.splice(i, 1);
+  }
+
+  for (let i = state.gateKeys.length - 1; i >= 0; i -= 1) {
+    const gk = state.gateKeys[i];
+    gk.y += flow * 0.9;
+    gk.pulse += dt * 3.5;
+
+    if (Math.hypot(gk.x - state.boat.x, gk.y - state.boat.y) < 30) {
+      state.keysHeld += 1;
+      state.gateKeys.splice(i, 1);
+      continue;
+    }
+
+    if (gk.y > WORLD.height + 40) {
+      state.gateKeys.splice(i, 1);
+      spawnGateKey(-60);
+    }
+  }
+
+  for (const gate of state.gates) {
+    gate.y += flow;
+    if (Math.abs(gate.y - state.boat.y) < 250) {
+      gate.discovered = true;
+    }
+
+    if (gate.unlocked) {
+      gate.openProgress = Math.min(1, gate.openProgress + dt * 2.2);
+    } else if (Math.abs(state.boat.y - gate.y) < 24) {
+      if (state.keysHeld > 0) {
+        state.keysHeld -= 1;
+        gate.unlocked = true;
+        state.score += 50;
+      } else {
+        state.boat.y = gate.y + 26;
+        state.boat.vy = Math.max(80, Math.abs(state.boat.vy));
+        state.boat.hitTimer = 0.2;
+      }
+    }
+
+    if (gate.y > WORLD.height + 80) {
+      gate.y = -720;
+      gate.unlocked = false;
+      gate.openProgress = 0;
+      gate.discovered = false;
+      spawnGateKey(-320);
+    }
   }
 
   updateHud();
@@ -515,6 +624,52 @@ function update(dt, now) {
     p.y += p.vy * dt;
     p.alpha -= dt * 2.2;
     if (p.alpha <= 0) state.particles.splice(i, 1);
+  }
+
+  for (let i = state.gateKeys.length - 1; i >= 0; i -= 1) {
+    const gk = state.gateKeys[i];
+    gk.y += flow * 0.9;
+    gk.pulse += dt * 3.5;
+
+    if (Math.hypot(gk.x - state.boat.x, gk.y - state.boat.y) < 30) {
+      state.keysHeld += 1;
+      state.gateKeys.splice(i, 1);
+      continue;
+    }
+
+    if (gk.y > WORLD.height + 40) {
+      state.gateKeys.splice(i, 1);
+      spawnGateKey(-60);
+    }
+  }
+
+  for (const gate of state.gates) {
+    gate.y += flow;
+    if (Math.abs(gate.y - state.boat.y) < 250) {
+      gate.discovered = true;
+    }
+
+    if (gate.unlocked) {
+      gate.openProgress = Math.min(1, gate.openProgress + dt * 2.2);
+    } else if (Math.abs(state.boat.y - gate.y) < 24) {
+      if (state.keysHeld > 0) {
+        state.keysHeld -= 1;
+        gate.unlocked = true;
+        state.score += 50;
+      } else {
+        state.boat.y = gate.y + 26;
+        state.boat.vy = Math.max(80, Math.abs(state.boat.vy));
+        state.boat.hitTimer = 0.2;
+      }
+    }
+
+    if (gate.y > WORLD.height + 80) {
+      gate.y = -720;
+      gate.unlocked = false;
+      gate.openProgress = 0;
+      gate.discovered = false;
+      spawnGateKey(-320);
+    }
   }
 
   updateHud();
@@ -791,13 +946,56 @@ function drawMotes() {
   }
 }
 
+function drawGateKeys() {
+  for (const gk of state.gateKeys) {
+    const glow = 14 + Math.sin(gk.pulse) * 3;
+    ctx.beginPath();
+    ctx.arc(gk.x, gk.y, glow, 0, Math.PI * 2);
+    ctx.fillStyle = "rgba(56, 189, 248, 0.28)";
+    ctx.fill();
+
+    ctx.beginPath();
+    ctx.arc(gk.x, gk.y, 6, 0, Math.PI * 2);
+    ctx.fillStyle = "#38bdf8";
+    ctx.fill();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = "#e0f2fe";
+    ctx.stroke();
+  }
+}
+
+function drawGates() {
+  for (const gate of state.gates) {
+    if (!gate.discovered) continue;
+    const bounds = getCanalBounds(gate.y);
+    const span = bounds.rightBank - bounds.leftBank;
+    const halfSpan = span / 2;
+    const openOffset = gate.openProgress * (halfSpan - 12);
+
+    ctx.fillStyle = gate.unlocked ? "#2a9d8f" : "#9b5de5";
+    ctx.fillRect(bounds.leftBank, gate.y - 7, halfSpan - openOffset, 14);
+    ctx.fillRect(bounds.leftBank + halfSpan + openOffset, gate.y - 7, halfSpan - openOffset, 14);
+
+    if (!gate.unlocked) {
+      ctx.fillStyle = "rgba(15, 23, 42, 0.78)";
+      ctx.fillRect(bounds.center - 95, gate.y - 34, 190, 22);
+      ctx.fillStyle = "#e2e8f0";
+      ctx.font = "600 11px system-ui, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText("Hidden Gate — Find a Key", bounds.center, gate.y - 19);
+    }
+  }
+}
+
 function render(now) {
   drawWater(now);
   drawLilyPads();
   drawRipples();
   drawLanterns();
+  drawGateKeys();
   drawBanks();
   drawWaterfalls(now);
+  drawGates();
   drawBoat(now);
   drawParticles();
   drawBridges();
